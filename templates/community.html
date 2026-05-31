@@ -1,0 +1,536 @@
+﻿{% extends "base.html" %}
+{% block title %}Community Hub — RoadWatch AI{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <div class="text-center mb-12">
+      <div class="section-eyebrow">Civic Engagement · Emergency · Adopt-a-Road</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Community <span class="gradient-text">Hub</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-2xl mx-auto">
+        Adopt a road stretch, watch emergency corridor status, and join live crowdsourced
+        road monitoring — all in one civic command centre.
+      </p>
+    </div>
+
+    <!-- Tab switcher -->
+    <div class="flex gap-2 justify-center mb-10" id="hub-tabs">
+      <button onclick="switchHub('adopt')"   class="hub-tab btn-primary text-sm px-5 py-2"   data-tab="adopt">   <i class="fa-solid fa-heart mr-1.5"></i>Adopt-a-Road</button>
+      <button onclick="switchHub('corridor')" class="hub-tab btn-glass text-sm px-5 py-2"   data-tab="corridor"><i class="fa-solid fa-ambulance mr-1.5"></i>Emergency Corridor</button>
+      <button onclick="switchHub('live')"    class="hub-tab btn-glass text-sm px-5 py-2"    data-tab="live">    <i class="fa-solid fa-circle-dot text-red-400 mr-1.5"></i>Live Streaming</button>
+      <button onclick="switchHub('disaster')" class="hub-tab btn-glass text-sm px-5 py-2"  data-tab="disaster"><i class="fa-solid fa-bolt mr-1.5"></i>Disaster Alerts</button>
+    </div>
+
+    <!-- ── ADOPT-A-ROAD ── -->
+    <div id="panel-adopt" class="hub-panel">
+      <div class="grid lg:grid-cols-2 gap-6">
+
+        <!-- Adopt form -->
+        <div class="glass-card p-6">
+          <h3 class="font-display font-semibold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-road text-[#00D4FF]"></i> Adopt a Road Stretch
+          </h3>
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">Your Name / Organisation</label>
+              <input id="ar-name" type="text" placeholder="e.g. RWA Block C / Ravi Kumar"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-white/40 mb-1.5">City</label>
+                <input id="ar-city" type="text" placeholder="Chennai"
+                  class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+              </div>
+              <div>
+                <label class="block text-xs text-white/40 mb-1.5">District / Area</label>
+                <input id="ar-district" type="text" placeholder="Anna Nagar"
+                  class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">Road Name / Stretch Description</label>
+              <input id="ar-road" type="text" placeholder="e.g. 12th Main Road, 200m near school"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+            </div>
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">Commitment</label>
+              <select id="ar-commitment"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#00D4FF]/50">
+                <option value="monthly_report">Monthly Status Report</option>
+                <option value="weekly_cleanup">Weekly Cleanup Drive</option>
+                <option value="photo_monitoring">Photo Monitoring (bi-weekly)</option>
+                <option value="full_sponsor">Full Sponsorship (repairs + monitoring)</option>
+              </select>
+            </div>
+            <button onclick="submitAdopt()" id="adopt-btn"
+              class="btn-primary w-full py-2.5 text-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-heart"></i> Adopt This Road
+            </button>
+            <div id="adopt-msg" class="hidden text-center text-sm py-2 rounded-xl"></div>
+          </div>
+        </div>
+
+        <!-- Adopt list -->
+        <div class="glass-card p-6 flex flex-col">
+          <h3 class="font-display font-semibold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-list-check text-green-400"></i> Adopted Roads
+          </h3>
+          <div id="adopt-list" class="space-y-3 flex-1 overflow-y-auto max-h-[480px]">
+            <div class="text-white/30 text-sm text-center py-8">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── EMERGENCY CORRIDOR ── -->
+    <div id="panel-corridor" class="hub-panel hidden">
+      <div class="grid lg:grid-cols-2 gap-6">
+
+        <div class="glass-card p-6">
+          <h3 class="font-display font-semibold text-white mb-2 flex items-center gap-2">
+            <i class="fa-solid fa-ambulance text-red-400"></i> Emergency Corridor Planner
+          </h3>
+          <p class="text-white/40 text-xs mb-5">
+            Enter a route (from → to) to get the safest emergency vehicle corridor — avoiding
+            high-hazard roads and maximising passability.
+          </p>
+          <div class="space-y-3 mb-4">
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">From (origin)</label>
+              <input id="ec-from" type="text" placeholder="e.g. Rajiv Gandhi Hospital, Chennai"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+            </div>
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">To (destination)</label>
+              <input id="ec-to" type="text" placeholder="e.g. Apollo Hospital, Chennai"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/50"/>
+            </div>
+            <div>
+              <label class="block text-xs text-white/40 mb-1.5">Vehicle Type</label>
+              <select id="ec-vehicle"
+                class="w-full bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#00D4FF]/50">
+                <option value="ambulance">Ambulance</option>
+                <option value="fire">Fire Engine</option>
+                <option value="police">Police</option>
+                <option value="disaster_relief">Disaster Relief</option>
+              </select>
+            </div>
+            <button onclick="planCorridor()" id="corridor-btn"
+              class="btn-primary w-full py-2.5 text-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-route"></i> Plan Emergency Corridor
+            </button>
+          </div>
+
+          <div id="corridor-result" class="hidden glass-card border border-green-500/20 p-4 space-y-2 text-sm">
+            <div class="font-semibold text-green-400 flex items-center gap-2 mb-2">
+              <i class="fa-solid fa-check-circle"></i> Corridor Ready
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-white/[0.03] rounded-lg p-2">
+                <div class="text-white/40">Estimated Time</div>
+                <div class="font-bold text-white" id="ec-time">—</div>
+              </div>
+              <div class="bg-white/[0.03] rounded-lg p-2">
+                <div class="text-white/40">Distance</div>
+                <div class="font-bold text-white" id="ec-dist">—</div>
+              </div>
+              <div class="bg-white/[0.03] rounded-lg p-2">
+                <div class="text-white/40">Hazard Level</div>
+                <div class="font-bold" id="ec-hazard">—</div>
+              </div>
+              <div class="bg-white/[0.03] rounded-lg p-2">
+                <div class="text-white/40">Passability</div>
+                <div class="font-bold text-green-400" id="ec-pass">—</div>
+              </div>
+            </div>
+            <div id="ec-waypoints" class="text-white/40 text-xs mt-2"></div>
+          </div>
+        </div>
+
+        <div class="glass-card overflow-hidden">
+          <div class="p-4 border-b border-white/5">
+            <h3 class="font-display font-semibold text-white text-sm flex items-center gap-2">
+              <i class="fa-solid fa-map text-[#00D4FF]"></i> Corridor Map
+            </h3>
+          </div>
+          <div id="corridor-map" style="height:400px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── LIVE STREAMING ── -->
+    <div id="panel-live" class="hub-panel hidden">
+      <div class="grid lg:grid-cols-2 gap-6">
+
+        <div class="glass-card p-6">
+          <h3 class="font-display font-semibold text-white mb-2 flex items-center gap-2">
+            <i class="fa-solid fa-circle-dot text-red-400 animate-pulse"></i> Live Road Monitoring
+          </h3>
+          <p class="text-white/40 text-xs mb-5">
+            Stream your phone camera to crowdsource real-time road condition monitoring.
+            Video is processed locally — frames with hazards are auto-reported.
+          </p>
+
+          <div class="relative rounded-xl overflow-hidden bg-black mb-4 aspect-video">
+            <video id="live-video" autoplay muted playsinline class="w-full h-full object-cover"></video>
+            <canvas id="live-canvas" class="absolute inset-0 w-full h-full" style="display:none"></canvas>
+            <div id="live-overlay" class="absolute inset-0 flex flex-col items-center justify-center text-white/30">
+              <i class="fa-solid fa-video text-4xl mb-3"></i>
+              <span class="text-sm">Camera not started</span>
+            </div>
+            <div id="live-badge" class="hidden absolute top-3 right-3 bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full flex items-center gap-1 animate-pulse">
+              <i class="fa-solid fa-circle text-xs"></i> LIVE
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 mb-4 text-center text-xs">
+            <div class="bg-white/[0.03] rounded-lg p-2">
+              <div class="font-bold text-white" id="live-frames">0</div>
+              <div class="text-white/40">Frames Captured</div>
+            </div>
+            <div class="bg-white/[0.03] rounded-lg p-2">
+              <div class="font-bold text-red-400" id="live-detections">0</div>
+              <div class="text-white/40">Hazards Flagged</div>
+            </div>
+          </div>
+
+          <div class="flex gap-2">
+            <button onclick="startLive()" id="live-start"
+              class="btn-primary flex-1 py-2 text-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-play"></i> Start Stream
+            </button>
+            <button onclick="stopLive()" id="live-stop" disabled
+              class="btn-glass flex-1 py-2 text-sm flex items-center justify-center gap-2 opacity-50">
+              <i class="fa-solid fa-stop"></i> Stop
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-card p-6">
+          <h3 class="font-display font-semibold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-list text-purple-400"></i> Live Detection Log
+          </h3>
+          <div id="live-log" class="space-y-2 max-h-96 overflow-y-auto text-sm text-white/50">
+            <div class="text-center py-8 text-white/20">Stream not active</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── DISASTER ALERTS ── -->
+    <div id="panel-disaster" class="hub-panel hidden">
+      <div class="grid lg:grid-cols-3 gap-6">
+
+        <div class="lg:col-span-2 glass-card overflow-hidden">
+          <div class="p-5 border-b border-white/5 flex items-center justify-between">
+            <h3 class="font-display font-semibold text-white flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-yellow-400"></i> Active Disaster Early Warnings
+            </h3>
+            <button onclick="loadDisaster()" class="btn-glass text-xs px-3 py-1.5">
+              <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+            </button>
+          </div>
+          <div id="disaster-list" class="divide-y divide-white/5">
+            <div class="p-8 text-center text-white/30">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card p-6">
+          <h3 class="font-display font-semibold text-white mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-shield-halved text-blue-400"></i> Preparedness Guide
+          </h3>
+          <div class="space-y-3 text-sm text-white/60">
+            <div class="flex gap-3 items-start">
+              <i class="fa-solid fa-cloud-showers-heavy text-blue-400 mt-0.5 w-4"></i>
+              <div><span class="text-white/80 font-medium">Flood Warning:</span> Avoid low-lying roads, seek alternate routes immediately.</div>
+            </div>
+            <div class="flex gap-3 items-start">
+              <i class="fa-solid fa-wind text-purple-400 mt-0.5 w-4"></i>
+              <div><span class="text-white/80 font-medium">Cyclone Warning:</span> No travel on exposed roads. Stay indoors.</div>
+            </div>
+            <div class="flex gap-3 items-start">
+              <i class="fa-solid fa-mountain text-orange-400 mt-0.5 w-4"></i>
+              <div><span class="text-white/80 font-medium">Landslide Risk:</span> Hill roads may be impassable. Check before travel.</div>
+            </div>
+            <div class="flex gap-3 items-start">
+              <i class="fa-solid fa-temperature-high text-red-400 mt-0.5 w-4"></i>
+              <div><span class="text-white/80 font-medium">Extreme Heat:</span> Road surface softening expected. Reduce speed.</div>
+            </div>
+          </div>
+
+          <div class="mt-6 pt-5 border-t border-white/5">
+            <div class="text-xs text-white/40 mb-2">Emergency Numbers</div>
+            <div class="space-y-1.5 text-sm">
+              <div class="flex justify-between"><span class="text-white/60">National Disaster</span><span class="text-white font-bold">1078</span></div>
+              <div class="flex justify-between"><span class="text-white/60">Police</span><span class="text-white font-bold">100</span></div>
+              <div class="flex justify-between"><span class="text-white/60">Ambulance</span><span class="text-white font-bold">108</span></div>
+              <div class="flex justify-between"><span class="text-white/60">Fire</span><span class="text-white font-bold">101</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Tab switch
+  function switchHub(tab) {
+    document.querySelectorAll('.hub-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.hub-tab').forEach(b => {
+      b.classList.remove('btn-primary', 'active-city');
+      b.classList.add('btn-glass');
+    });
+    document.getElementById('panel-' + tab).classList.remove('hidden');
+    const btn = document.querySelector(`[data-tab="${tab}"]`);
+    btn.classList.remove('btn-glass');
+    btn.classList.add('btn-primary');
+    if (tab === 'adopt')    loadAdopt();
+    if (tab === 'corridor') initCorridorMap();
+    if (tab === 'disaster') loadDisaster();
+  }
+
+  // ── ADOPT-A-ROAD ──
+  async function loadAdopt() {
+    const list = document.getElementById('adopt-list');
+    try {
+    const res  = await fetch('/api/adopt-roads');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const roads = Array.isArray(data) ? data : (data.roads || []);
+    list.innerHTML = roads.length ? roads.map(r => `
+      <div class="bg-white/[0.03] rounded-xl p-4 flex items-start gap-3">
+        <div class="w-8 h-8 rounded-full bg-green-500/20 text-green-400 flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-heart text-xs"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="font-medium text-white text-sm truncate">${r.road_name}</div>
+          <div class="text-white/40 text-xs">${r.sponsor || r.adopter_name || '—'} · ${r.district || ''}, ${r.city || ''}</div>
+          <div class="mt-1">
+            <span class="text-xs bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded px-1.5 py-0.5">${r.commitment || 'monitoring'}</span>
+          </div>
+        </div>
+        <div class="text-xs text-white/30 flex-shrink-0">${r.adopted_at ? new Date(r.adopted_at).toLocaleDateString('en-IN') : ''}</div>
+      </div>
+    `).join('') : '<div class="text-center text-white/30 text-sm py-8">No adopted roads yet. Be the first!</div>';
+    } catch {
+      list.innerHTML = '<div class="text-center text-red-400/60 text-sm py-8">Could not load adopted roads.</div>';
+    }
+  }
+
+  async function submitAdopt() {
+    const name   = document.getElementById('ar-name').value.trim();
+    const city   = document.getElementById('ar-city').value.trim();
+    const district = document.getElementById('ar-district').value.trim();
+    const road   = document.getElementById('ar-road').value.trim();
+    const commit = document.getElementById('ar-commitment').value;
+    const msg    = document.getElementById('adopt-msg');
+    if (!name || !city || !road) {
+      msg.className = 'text-center text-sm py-2 rounded-xl text-red-400 bg-red-500/10';
+      msg.textContent = 'Please fill in Name, City, and Road Name.';
+      msg.classList.remove('hidden');
+      return;
+    }
+    const btn = document.getElementById('adopt-btn');
+    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting…';
+    try {
+    const res = await fetch('/api/adopt-roads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adopter_name: name, city, district, road_name: road, commitment: commit }),
+    });
+    const data = await res.json();
+    btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-heart"></i> Adopt This Road';
+    if (data.id) {
+      msg.className = 'text-center text-sm py-2 rounded-xl text-green-400 bg-green-500/10';
+      msg.textContent = '✓ Road adopted! Thank you for your civic commitment.';
+      ['ar-name','ar-city','ar-district','ar-road'].forEach(id => document.getElementById(id).value = '');
+      loadAdopt();
+    } else {
+      msg.className = 'text-center text-sm py-2 rounded-xl text-red-400 bg-red-500/10';
+      msg.textContent = data.error || 'Submission failed.';
+    }
+    msg.classList.remove('hidden');
+    } catch {
+      btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-heart"></i> Adopt This Road';
+      msg.className = 'text-center text-sm py-2 rounded-xl text-red-400 bg-red-500/10';
+      msg.textContent = 'Network error — please try again.';
+      msg.classList.remove('hidden');
+    }
+  }
+
+  // ── EMERGENCY CORRIDOR ──
+  let corridorMap = null, corridorPolyline = null;
+  function initCorridorMap() {
+    if (corridorMap) return;
+    corridorMap = L.map('corridor-map').setView([13.0827, 80.2707], 11);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '© OpenStreetMap © CARTO', maxZoom: 19,
+    }).addTo(corridorMap);
+  }
+
+  async function planCorridor() {
+    const from = document.getElementById('ec-from').value.trim();
+    const to   = document.getElementById('ec-to').value.trim();
+    const type = document.getElementById('ec-vehicle').value;
+    if (!from || !to) return;
+    const btn = document.getElementById('corridor-btn');
+    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Planning…';
+    try {
+    const res  = await fetch('/api/emergency-corridor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, vehicle_type: type }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-route"></i> Plan Emergency Corridor';
+
+    const result = document.getElementById('corridor-result');
+    result.classList.remove('hidden');
+    document.getElementById('ec-time').textContent = data.estimated_time || '—';
+    document.getElementById('ec-dist').textContent = data.distance_km ? data.distance_km + ' km' : '—';
+    const haz = data.hazard_level || 'low';
+    const hazEl = document.getElementById('ec-hazard');
+    hazEl.textContent = haz.toUpperCase();
+    hazEl.className = 'font-bold ' + (haz === 'high' ? 'text-red-400' : haz === 'medium' ? 'text-yellow-400' : 'text-green-400');
+    document.getElementById('ec-pass').textContent = (data.passability || 0) + '%';
+    const wpts = data.waypoints || [];
+    document.getElementById('ec-waypoints').textContent = wpts.length ? 'Via: ' + wpts.join(' → ') : '';
+
+    // Draw route on map
+    if (corridorMap && data.route_coords && data.route_coords.length) {
+      if (corridorPolyline) corridorMap.removeLayer(corridorPolyline);
+      corridorPolyline = L.polyline(data.route_coords, { color: '#EF4444', weight: 4, opacity: 0.8 }).addTo(corridorMap);
+      corridorMap.fitBounds(corridorPolyline.getBounds(), { padding: [30, 30] });
+    }
+    } catch {
+      btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-route"></i> Plan Emergency Corridor';
+      const result = document.getElementById('corridor-result');
+      result.classList.remove('hidden');
+      document.getElementById('ec-hazard').textContent = 'ERROR';
+      document.getElementById('ec-hazard').className = 'font-bold text-red-400';
+    }
+  }
+
+  // ── LIVE STREAMING ──
+  let liveStream = null, liveInterval = null, liveFrames = 0, liveDetections = 0;
+
+  async function startLive() {
+    try {
+      liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      document.getElementById('live-video').srcObject = liveStream;
+      document.getElementById('live-overlay').style.display = 'none';
+      document.getElementById('live-badge').classList.remove('hidden');
+      document.getElementById('live-start').disabled = true;
+      document.getElementById('live-start').classList.add('opacity-50');
+      document.getElementById('live-stop').disabled  = false;
+      document.getElementById('live-stop').classList.remove('opacity-50');
+      const logEl = document.getElementById('live-log');
+      logEl.innerHTML = '';
+      liveInterval = setInterval(() => captureFrame(logEl), 3000);
+    } catch {
+      alert('Camera permission denied or not available.');
+    }
+  }
+
+  function captureFrame(logEl) {
+    const video  = document.getElementById('live-video');
+    const canvas = document.getElementById('live-canvas');
+    canvas.width = 224; canvas.height = 224;
+    canvas.getContext('2d').drawImage(video, 0, 0, 224, 224);
+    canvas.toBlob(blob => {
+      liveFrames++;
+      document.getElementById('live-frames').textContent = liveFrames;
+      const fd = new FormData();
+      fd.append('image', blob, 'frame.jpg');
+      fetch('/api/detect', { method: 'POST', body: fd }).then(r => r.json()).then(d => {
+        if (d.hazard_type && d.hazard_type !== 'good_road' && (d.confidence || 0) > 0.5) {
+          liveDetections++;
+          document.getElementById('live-detections').textContent = liveDetections;
+          const entry = document.createElement('div');
+          entry.className = 'bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 text-xs flex items-center gap-2';
+          entry.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-red-400"></i>
+            <span class="text-white/70">${d.hazard_type.replace(/_/g,' ')} · ${Math.round((d.confidence||0)*100)}% conf</span>
+            <span class="text-white/30 ml-auto">${new Date().toLocaleTimeString('en-IN')}</span>`;
+          logEl.prepend(entry);
+        }
+      }).catch(() => {});
+    }, 'image/jpeg', 0.7);
+  }
+
+  function stopLive() {
+    clearInterval(liveInterval);
+    if (liveStream) liveStream.getTracks().forEach(t => t.stop());
+    document.getElementById('live-overlay').style.display = '';
+    document.getElementById('live-badge').classList.add('hidden');
+    document.getElementById('live-start').disabled = false;
+    document.getElementById('live-start').classList.remove('opacity-50');
+    document.getElementById('live-stop').disabled  = true;
+    document.getElementById('live-stop').classList.add('opacity-50');
+  }
+
+  // ── DISASTER ALERTS ──
+  async function loadDisaster() {
+    const list = document.getElementById('disaster-list');
+    try {
+    const res  = await fetch('/api/disaster-warnings');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const warns = Array.isArray(data) ? data : (data.warnings || []);
+    const DISASTER_ICONS = {
+      flood: 'fa-water', cyclone: 'fa-wind', heatwave: 'fa-temperature-high',
+      landslide: 'fa-mountain', fog: 'fa-smog', storm: 'fa-cloud-bolt',
+    };
+    const SEV_CLS = { high: 'text-red-400 bg-red-500/10 border-red-500/20',
+                      moderate: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20',
+                      medium: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20',
+                      low: 'text-blue-400 bg-blue-500/10 border-blue-500/20' };
+    list.innerHTML = warns.length ? warns.map(w => {
+      const wtype = w.warning_type || w.disaster_type || 'unknown';
+      const ic  = DISASTER_ICONS[wtype] || 'fa-bolt';
+      const sev = w.risk_level || w.severity_level || 'low';
+      const sc  = SEV_CLS[sev] || SEV_CLS.low;
+      const dt  = (w.created_at || w.issued_at) ? new Date(w.created_at || w.issued_at).toLocaleString('en-IN') : '—';
+      return `<div class="p-5 flex items-start gap-4">
+        <div class="w-10 h-10 rounded-xl ${sc} border flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid ${ic}"></i>
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-0.5">
+            <span class="font-semibold text-white text-sm">${wtype.replace(/_/g,' ').toUpperCase()}</span>
+            <span class="text-xs ${sc.split(' ').slice(0,2).join(' ')} border ${sc.split(' ')[2]} rounded px-1.5 py-0.5">${sev.toUpperCase()}</span>
+          </div>
+          <div class="text-white/60 text-xs mb-1">${w.city || ''} ${w.district ? '· ' + w.district : ''}</div>
+          <div class="text-white/40 text-xs">${w.description || ''}</div>
+        </div>
+        <div class="text-xs text-white/30 flex-shrink-0">${dt}</div>
+      </div>`;
+    }).join('') : '<div class="p-8 text-center text-white/30 text-sm">No active disaster warnings — all clear</div>';
+    } catch {
+      list.innerHTML = '<div class="p-8 text-center text-red-400/60 text-sm">Could not load disaster warnings.</div>';
+    }
+  }
+
+  // Initial load
+  loadAdopt();
+</script>
+{% endblock %}

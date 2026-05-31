@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% block title %}Satellite Road Extraction — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 py-8">
+
+  <!-- Header -->
+  <div class="mb-8">
+    <h1 class="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
+      <span class="text-4xl">🛰️</span> Satellite Road Extraction
+    </h1>
+    <p class="mt-2 text-gray-600 dark:text-gray-400">
+      Upload a satellite or aerial image to automatically extract road pixels using
+      <strong>DeepLabV3+</strong> semantic segmentation.
+    </p>
+  </div>
+
+  <!-- Model Status Banner -->
+  <div id="modelBanner" class="mb-6 p-4 rounded-xl border text-sm hidden">
+    <span id="modelBannerText"></span>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+    <!-- Upload Panel -->
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-6">
+      <h2 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Upload Image</h2>
+
+      <div id="dropZone"
+           class="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 transition-colors"
+           onclick="document.getElementById('fileInput').click()">
+        <div class="text-5xl mb-3">🛰️</div>
+        <p class="text-gray-500 dark:text-gray-400 font-medium">Drop satellite image here</p>
+        <p class="text-xs text-gray-400 mt-1">or click to browse — PNG, JPG, WEBP</p>
+        <input type="file" id="fileInput" accept="image/*" class="hidden">
+      </div>
+
+      <!-- Preview -->
+      <div id="previewWrap" class="mt-4 hidden">
+        <p class="text-xs text-gray-500 mb-2">Original image:</p>
+        <img id="previewImg" class="w-full rounded-xl object-contain max-h-64 bg-gray-50 dark:bg-gray-900">
+      </div>
+
+      <!-- Extract button -->
+      <button id="extractBtn"
+              class="mt-5 w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition disabled:opacity-50"
+              disabled onclick="runExtraction()">
+        Extract Roads
+      </button>
+
+      <!-- Examples -->
+      <div class="mt-5">
+        <p class="text-xs text-gray-500 mb-2">Try with a sample image:</p>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadSample('urban')"    class="text-xs px-3 py-1 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition">Urban</button>
+          <button onclick="loadSample('highway')"  class="text-xs px-3 py-1 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition">Highway</button>
+          <button onclick="loadSample('rural')"    class="text-xs px-3 py-1 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition">Rural</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Panel -->
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-6">
+      <h2 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Extraction Result</h2>
+
+      <div id="resultPlaceholder" class="flex flex-col items-center justify-center h-64 text-gray-400">
+        <div class="text-5xl mb-3">📡</div>
+        <p class="text-sm">Upload an image to see road extraction</p>
+      </div>
+
+      <div id="resultWrap" class="hidden">
+        <!-- Overlay canvas -->
+        <div class="relative rounded-xl overflow-hidden bg-gray-900">
+          <img id="resultOriginal" class="w-full object-contain max-h-64">
+          <canvas id="maskCanvas" class="absolute inset-0 w-full h-full opacity-60 pointer-events-none"></canvas>
+        </div>
+
+        <!-- Stats -->
+        <div class="mt-4 grid grid-cols-3 gap-3 text-center">
+          <div class="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3">
+            <div class="text-2xl font-bold text-blue-600 dark:text-blue-400" id="roadPct">—</div>
+            <div class="text-xs text-gray-500 mt-1">Road Coverage</div>
+          </div>
+          <div class="bg-green-50 dark:bg-green-900/20 rounded-xl p-3">
+            <div class="text-xl font-bold text-green-600 dark:text-green-400" id="modelUsed">—</div>
+            <div class="text-xs text-gray-500 mt-1">Model</div>
+          </div>
+          <div class="bg-purple-50 dark:bg-purple-900/20 rounded-xl p-3">
+            <div class="text-2xl font-bold text-purple-600 dark:text-purple-400" id="imgDims">—</div>
+            <div class="text-xs text-gray-500 mt-1">Resolution</div>
+          </div>
+        </div>
+
+        <!-- Toggle -->
+        <div class="mt-4 flex gap-2">
+          <button onclick="toggleOverlay()" id="toggleBtn"
+                  class="flex-1 text-sm py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition">
+            Toggle Overlay
+          </button>
+          <button onclick="downloadMask()"
+                  class="flex-1 text-sm py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition">
+            Download Mask
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="mt-8 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl p-6">
+    <h2 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">How It Works</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+      <div class="flex gap-3">
+        <div class="text-2xl">📸</div>
+        <div>
+          <p class="font-semibold text-gray-800 dark:text-white">1. Upload</p>
+          <p class="text-gray-600 dark:text-gray-400 mt-1">Any satellite or aerial image — Google Maps screenshot, Sentinel-2, or drone footage</p>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <div class="text-2xl">🧠</div>
+        <div>
+          <p class="font-semibold text-gray-800 dark:text-white">2. DeepLabV3+ Inference</p>
+          <p class="text-gray-600 dark:text-gray-400 mt-1">Semantic segmentation model trained on DeepGlobe dataset identifies road pixels with high precision</p>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <div class="text-2xl">🗺️</div>
+        <div>
+          <p class="font-semibold text-gray-800 dark:text-white">3. Road Mask</p>
+          <p class="text-gray-600 dark:text-gray-400 mt-1">Binary road mask overlaid on original image — useful for road network quality assessment</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Training note -->
+    <div class="mt-4 p-4 bg-white/60 dark:bg-gray-800/60 rounded-xl text-xs text-gray-600 dark:text-gray-400">
+      <strong>To use the trained DeepLabV3+ model:</strong>
+      Run <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">notebooks/deeplabv3_road_extraction.ipynb</code> on Google Colab,
+      then drop <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">deeplabv3_roads.onnx</code> into the
+      <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">models/</code> folder.
+      Until then, a grey-pixel heuristic is used as fallback.
+    </div>
+  </div>
+
+  <!-- Spinner overlay -->
+  <div id="spinner" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 hidden">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl p-8 text-center shadow-2xl">
+      <div class="animate-spin text-5xl mb-4">🛰️</div>
+      <p class="text-gray-700 dark:text-gray-300 font-medium">Extracting roads...</p>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentFile = null;
+let maskData = null;
+let overlayVisible = true;
+
+// Drag and drop
+const dropZone = document.getElementById('dropZone');
+['dragenter','dragover'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('border-blue-400'); }));
+['dragleave','drop'].forEach(e => dropZone.addEventListener(e, () => dropZone.classList.remove('border-blue-400')));
+dropZone.addEventListener('drop', ev => { ev.preventDefault(); const f = ev.dataTransfer.files[0]; if (f) setFile(f); });
+document.getElementById('fileInput').addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+
+function setFile(f) {
+  currentFile = f;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('previewImg').src = ev.target.result;
+    document.getElementById('previewWrap').classList.remove('hidden');
+  };
+  reader.readAsDataURL(f);
+  document.getElementById('extractBtn').disabled = false;
+}
+
+async function runExtraction() {
+  if (!currentFile) return;
+  document.getElementById('spinner').classList.remove('hidden');
+  document.getElementById('extractBtn').disabled = true;
+
+  const fd = new FormData();
+  fd.append('image', currentFile);
+
+  try {
+    const res = await fetch('/api/satellite-extract', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.error) { alert(data.error); return; }
+    showResult(data);
+  } catch(e) {
+    alert('Error: ' + e.message);
+  } finally {
+    document.getElementById('spinner').classList.add('hidden');
+    document.getElementById('extractBtn').disabled = false;
+  }
+}
+
+function showResult(data) {
+  maskData = data;
+  document.getElementById('resultPlaceholder').classList.add('hidden');
+  document.getElementById('resultWrap').classList.remove('hidden');
+
+  // Show original in result
+  const origImg = document.getElementById('resultOriginal');
+  const previewSrc = document.getElementById('previewImg').src;
+  origImg.src = previewSrc;
+
+  // Draw mask on canvas
+  origImg.onload = () => drawMask(data);
+  if (origImg.complete) drawMask(data);
+
+  document.getElementById('roadPct').textContent   = data.road_pct + '%';
+  document.getElementById('modelUsed').textContent = data.model_used === 'deeplabv3_onnx' ? 'DeepLabV3+' : 'Heuristic';
+  document.getElementById('imgDims').textContent   = data.width + '×' + data.height;
+
+  // Banner
+  const banner = document.getElementById('modelBanner');
+  const bannerTxt = document.getElementById('modelBannerText');
+  if (data.model_used === 'deeplabv3_onnx') {
+    banner.className = 'mb-6 p-4 rounded-xl border border-green-200 bg-green-50 text-green-800 text-sm';
+    bannerTxt.textContent = '✅ DeepLabV3+ ONNX model active — high-precision road segmentation';
+  } else {
+    banner.className = 'mb-6 p-4 rounded-xl border border-yellow-200 bg-yellow-50 text-yellow-800 text-sm';
+    bannerTxt.textContent = '⚠️ Using heuristic fallback. Train DeepLabV3+ via Colab notebook and drop deeplabv3_roads.onnx in models/.';
+  }
+  banner.classList.remove('hidden');
+}
+
+function drawMask(data) {
+  const canvas = document.getElementById('maskCanvas');
+  const origImg = document.getElementById('resultOriginal');
+  canvas.width  = origImg.naturalWidth  || 512;
+  canvas.height = origImg.naturalHeight || 512;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const maskImg = new Image();
+  maskImg.onload = () => {
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(maskImg, 0, 0, canvas.width, canvas.height);
+    // Tint road pixels blue
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgba(59, 130, 246, 0.7)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1.0;
+  };
+  maskImg.src = 'data:image/png;base64,' + data.mask_b64;
+}
+
+function toggleOverlay() {
+  const canvas = document.getElementById('maskCanvas');
+  overlayVisible = !overlayVisible;
+  canvas.style.display = overlayVisible ? 'block' : 'none';
+}
+
+function downloadMask() {
+  if (!maskData) return;
+  const a = document.createElement('a');
+  a.href = 'data:image/png;base64,' + maskData.mask_b64;
+  a.download = 'road_mask.png';
+  a.click();
+}
+
+function loadSample(type) {
+  // Placeholder — in production, serve real sample images from /static/samples/
+  alert(`To use sample images, add satellite PNG files to static/samples/${type}.png`);
+}
+
+// Load model info on page load
+fetch('/api/surface-model-info').then(r => r.json()).then(d => {
+  // Surface model info loaded silently
+}).catch(() => {});
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{
+  "architecture": "MobileNetV3-Small",
+  "n_classes": 8,
+  "class_names": [
+    "pothole",
+    "speed_breaker",
+    "crack",
+    "waterlogging",
+    "missing_signage",
+    "manhole",
+    "littering",
+    "vandalism"
+  ],
+  "datasets": [
+    "archive4",
+    "archive2",
+    "archive.zip",
+    "archive1"
+  ],
+  "n_train": 4192,
+  "n_val": 858,
+  "best_val_acc": 85.78,
+  "epochs": 20,
+  "history": [
+    {
+      "epoch": 1,
+      "train": 68.7,
+      "val": 80.0
+    },
+    {
+      "epoch": 2,
+      "train": 77.0,
+      "val": 78.3
+    },
+    {
+      "epoch": 3,
+      "train": 80.2,
+      "val": 85.0
+    },
+    {
+      "epoch": 4,
+      "train": 81.0,
+      "val": 84.1
+    },
+    {
+      "epoch": 5,
+      "train": 83.3,
+      "val": 85.1
+    },
+    {
+      "epoch": 6,
+      "train": 85.0,
+      "val": 85.4
+    },
+    {
+      "epoch": 7,
+      "train": 85.8,
+      "val": 85.5
+    },
+    {
+      "epoch": 8,
+      "train": 86.4,
+      "val": 85.0
+    },
+    {
+      "epoch": 9,
+      "train": 87.3,
+      "val": 85.7
+    },
+    {
+      "epoch": 10,
+      "train": 88.2,
+      "val": 84.8
+    },
+    {
+      "epoch": 11,
+      "train": 87.7,
+      "val": 84.3
+    },
+    {
+      "epoch": 12,
+      "train": 89.3,
+      "val": 84.0
+    },
+    {
+      "epoch": 13,
+      "train": 89.0,
+      "val": 84.7
+    },
+    {
+      "epoch": 14,
+      "train": 89.8,
+      "val": 85.1
+    },
+    {
+      "epoch": 15,
+      "train": 89.5,
+      "val": 85.7
+    },
+    {
+      "epoch": 16,
+      "train": 90.1,
+      "val": 84.0
+    },
+    {
+      "epoch": 17,
+      "train": 90.1,
+      "val": 85.0
+    },
+    {
+      "epoch": 18,
+      "train": 90.9,
+      "val": 83.7
+    },
+    {
+      "epoch": 19,
+      "train": 90.5,
+      "val": 85.3
+    },
+    {
+      "epoch": 20,
+      "train": 91.1,
+      "val": 85.8
+    }
+  ],
+  "label_dist": {
+    "pothole": 1200,
+    "speed_breaker": 600,
+    "crack": 1150,
+    "missing_signage": 600,
+    "manhole": 400,
+    "littering": 500,
+    "vandalism": 600
+  }
+}

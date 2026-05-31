@@ -1,0 +1,340 @@
+﻿{% extends "base.html" %}
+{% block title %}Digital Twin — RoadWatch AI{% endblock %}
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <div class="text-center mb-12">
+      <div class="section-eyebrow">Smart City · Predictive AI</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Digital <span class="gradient-text">Road Twin</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-2xl mx-auto">
+        A live digital model of every road district — health score, traffic stress, repair history,
+        weather impact, and AI-simulated failure probability.
+      </p>
+    </div>
+
+    <!-- City filter -->
+    <div class="flex gap-2 flex-wrap justify-center mb-10" id="city-filters">
+      <button onclick="loadTwin(null)" class="city-btn active-city btn-primary text-xs px-4 py-2">All Cities</button>
+      {% for c in ['Chennai','Mumbai','Delhi','Bangalore','Hyderabad'] %}
+      <button onclick="loadTwin('{{ c }}')" class="city-btn btn-glass text-xs px-4 py-2">{{ c }}</button>
+      {% endfor %}
+    </div>
+
+    <!-- Summary KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8" id="twin-kpis">
+      <div class="kpi-card"><div class="kpi-icon bg-blue-500/10 text-blue-400"><i class="fa-solid fa-road"></i></div>
+        <div class="kpi-value" id="kpi-districts">—</div><div class="kpi-label">Districts Modelled</div></div>
+      <div class="kpi-card"><div class="kpi-icon bg-green-500/10 text-green-400"><i class="fa-solid fa-heart-pulse"></i></div>
+        <div class="kpi-value text-green-400" id="kpi-health">—</div><div class="kpi-label">Avg Road Health</div></div>
+      <div class="kpi-card"><div class="kpi-icon bg-red-500/10 text-red-400"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="kpi-value text-red-400" id="kpi-critical">—</div><div class="kpi-label">Critical Districts</div></div>
+      <div class="kpi-card"><div class="kpi-icon bg-purple-500/10 text-purple-400"><i class="fa-solid fa-brain"></i></div>
+        <div class="kpi-value text-purple-400" id="kpi-p90">—</div><div class="kpi-label">Avg 90-day Failure Prob.</div></div>
+    </div>
+
+    <!-- Main grid -->
+    <div class="grid lg:grid-cols-2 gap-6 mb-8">
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Road Health by District</h3>
+        <p class="text-white/40 text-xs mb-4">0 = Failed · 100 = Perfect</p>
+        <canvas id="health-chart" height="260"></canvas>
+      </div>
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Failure Probability — 30/60/90 Days</h3>
+        <p class="text-white/40 text-xs mb-4">AI simulated deterioration curves</p>
+        <canvas id="failure-chart" height="260"></canvas>
+      </div>
+    </div>
+
+    <!-- ── SIMULATION PANEL ──────────────────────────────────────────────────── -->
+    <div class="glass-card p-6 mb-8" style="border-color:rgba(124,58,237,0.2)">
+      <div class="flex flex-wrap items-center gap-4 mb-5">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-flask text-purple-400"></i>What-If Simulation
+          </h3>
+          <p class="text-white/35 text-xs mt-0.5">Project road health forward under different intervention scenarios</p>
+        </div>
+        <div class="flex gap-2 ml-auto flex-wrap">
+          <button class="sim-btn active-sim" onclick="runSim('none')"
+                  id="sim-none" style="padding:6px 14px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:#F87171">
+            No Action
+          </button>
+          <button class="sim-btn" onclick="runSim('targeted')"
+                  id="sim-targeted" style="padding:6px 14px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.4)">
+            Targeted Repairs
+          </button>
+          <button class="sim-btn" onclick="runSim('full')"
+                  id="sim-full" style="padding:6px 14px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.4)">
+            Full Repair Plan
+          </button>
+        </div>
+        <div class="text-white/30 text-xs flex-shrink-0">
+          Intensity: <span id="sim-pct" class="text-white/60 font-semibold">0%</span>
+          <input type="range" id="sim-intensity" min="0" max="100" value="0"
+                 class="ml-2 w-28 align-middle" style="accent-color:#a78bfa"
+                 oninput="document.getElementById('sim-pct').textContent=this.value+'%'; runSim(currentSim)" />
+        </div>
+      </div>
+      <canvas id="sim-chart" height="200"></canvas>
+      <div class="grid sm:grid-cols-3 gap-3 mt-4" id="sim-outcomes">
+        <!-- filled by simulation -->
+      </div>
+    </div>
+
+    <!-- Detail table -->
+    <div class="glass-card overflow-hidden">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-table text-[#00D4FF]"></i> District Digital Twin Report
+        </h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">District</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">City</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Health</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Traffic Stress</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">P(fail) 30d</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">P(fail) 90d</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Weather Impact</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody id="twin-tbody">
+            <tr><td colspan="8" class="px-5 py-8 text-center text-white/30">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let healthChart = null, failureChart = null;
+
+  async function loadTwin(city) {
+    document.querySelectorAll('.city-btn').forEach(b => b.classList.remove('active-city','btn-primary'));
+    document.querySelectorAll('.city-btn').forEach(b => b.classList.add('btn-glass'));
+    event?.target?.classList.remove('btn-glass');
+    event?.target?.classList.add('btn-primary','active-city');
+
+    const url = city ? `/api/digital-twin?city=${city}` : '/api/digital-twin';
+    const res  = await fetch(url);
+    const data = await res.json();
+
+    // KPIs
+    const avgH  = data.length ? Math.round(data.reduce((s,d)=>s+d.health,0)/data.length) : 0;
+    const crit  = data.filter(d => d.health < 40).length;
+    const avgP90= data.length ? Math.round(data.reduce((s,d)=>s+d.failure_p90,0)/data.length) : 0;
+    document.getElementById('kpi-districts').textContent = data.length;
+    document.getElementById('kpi-health').textContent    = avgH + '/100';
+    document.getElementById('kpi-critical').textContent  = crit;
+    document.getElementById('kpi-p90').textContent       = avgP90 + '%';
+
+    const labels = data.map(d => d.district);
+    const healthColor = d => d.health >= 70 ? '#10B981' : d.health >= 45 ? '#F59E0B' : '#EF4444';
+
+    // Health chart
+    if (healthChart) healthChart.destroy();
+    healthChart = new Chart(document.getElementById('health-chart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Health Score',
+          data: data.map(d => d.health),
+          backgroundColor: data.map(d => healthColor(d) + '40'),
+          borderColor:     data.map(d => healthColor(d)),
+          borderWidth: 1, borderRadius: 6,
+        }],
+      },
+      options: {
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { min:0, max:100, ticks:{color:'rgba(255,255,255,0.4)'}, grid:{color:'rgba(255,255,255,0.05)'} },
+          y: { ticks:{color:'rgba(255,255,255,0.5)',font:{size:11}}, grid:{display:false} },
+        },
+      },
+    });
+
+    // Failure probability chart
+    if (failureChart) failureChart.destroy();
+    failureChart = new Chart(document.getElementById('failure-chart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label:'30 Days', data: data.map(d=>d.failure_p30), borderColor:'#F59E0B', backgroundColor:'#F59E0B20', tension:0.3, fill:true },
+          { label:'60 Days', data: data.map(d=>d.failure_p60), borderColor:'#F97316', backgroundColor:'#F9731620', tension:0.3, fill:true },
+          { label:'90 Days', data: data.map(d=>d.failure_p90), borderColor:'#EF4444', backgroundColor:'#EF444420', tension:0.3, fill:true },
+        ],
+      },
+      options: {
+        plugins: { legend: { labels:{color:'rgba(255,255,255,0.5)'} } },
+        scales: {
+          x: { ticks:{color:'rgba(255,255,255,0.4)',maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
+          y: { min:0, max:100, ticks:{color:'rgba(255,255,255,0.4)'}, grid:{color:'rgba(255,255,255,0.05)'} },
+        },
+      },
+    });
+
+    // Table
+    const tbody = document.getElementById('twin-tbody');
+    tbody.innerHTML = data.map(d => {
+      const hc = d.health >= 70 ? 'text-green-400' : d.health >= 45 ? 'text-yellow-400' : 'text-red-400';
+      const ts = d.traffic_stress > 60 ? 'text-red-400' : d.traffic_stress > 30 ? 'text-yellow-400' : 'text-green-400';
+      const p90c= d.failure_p90 > 60 ? 'text-red-400' : d.failure_p90 > 35 ? 'text-yellow-400' : 'text-green-400';
+      const statusLabel = d.health < 40 ? '<span class="severity-badge bg-red-500/20 text-red-400 border-red-500/30">CRITICAL</span>'
+        : d.health < 65 ? '<span class="severity-badge bg-yellow-500/20 text-yellow-400 border-yellow-500/30">AT RISK</span>'
+        : '<span class="severity-badge bg-green-500/20 text-green-400 border-green-500/30">HEALTHY</span>';
+      return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+        <td class="px-5 py-4 font-medium text-white">${d.district}</td>
+        <td class="px-5 py-4 text-white/50">${d.city}</td>
+        <td class="px-5 py-4 text-right font-bold ${hc}">${d.health}/100</td>
+        <td class="px-5 py-4 text-right ${ts}">${d.traffic_stress}%</td>
+        <td class="px-5 py-4 text-right text-yellow-400">${d.failure_p30}%</td>
+        <td class="px-5 py-4 text-right ${p90c}">${d.failure_p90}%</td>
+        <td class="px-5 py-4 text-right text-blue-400">+${d.weather_impact}%</td>
+        <td class="px-5 py-4">${statusLabel}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" class="px-5 py-6 text-center text-white/30">No data</td></tr>';
+  }
+
+  loadTwin(null);
+
+// ── Simulation Engine ────────────────────────────────────────────────────────
+let simChart = null;
+let currentSim = 'none';
+let _twinData  = [];
+
+// Intercept loadTwin to stash data for simulation
+const _origLoadTwin = loadTwin;
+window.loadTwin = async function(city) {
+  await _origLoadTwin(city);
+  // Re-fetch for sim data
+  const url = city ? `/api/digital-twin?city=${city}` : '/api/digital-twin';
+  const res  = await fetch(url);
+  _twinData  = await res.json();
+  runSim('none');
+};
+
+function runSim(scenario) {
+  currentSim = scenario;
+  const intensity = parseInt(document.getElementById('sim-intensity').value) / 100;
+
+  // Activate button styles
+  ['none','targeted','full'].forEach(s => {
+    const btn = document.getElementById('sim-' + s);
+    if (!btn) return;
+    const isActive = s === scenario;
+    const colors = {
+      none:     { bg:'rgba(239,68,68,0.1)',     border:'rgba(239,68,68,0.3)',     color:'#F87171' },
+      targeted: { bg:'rgba(245,158,11,0.1)',    border:'rgba(245,158,11,0.3)',    color:'#F59E0B' },
+      full:     { bg:'rgba(16,185,129,0.1)',    border:'rgba(16,185,129,0.3)',    color:'#10B981' },
+    };
+    if (isActive) {
+      btn.style.background   = colors[s].bg;
+      btn.style.borderColor  = colors[s].border;
+      btn.style.color        = colors[s].color;
+    } else {
+      btn.style.background   = 'rgba(255,255,255,0.03)';
+      btn.style.borderColor  = 'rgba(255,255,255,0.1)';
+      btn.style.color        = 'rgba(255,255,255,0.4)';
+    }
+  });
+
+  if (!_twinData.length) return;
+
+  const months = ['Now','+1mo','+2mo','+3mo','+4mo','+5mo','+6mo'];
+
+  // Compute deterioration rate per month per scenario
+  function project(health, scenario, intensity, months) {
+    let h = health;
+    return months.map((_, i) => {
+      if (i === 0) return Math.round(h);
+      let delta = 0;
+      if (scenario === 'none') {
+        delta = -(1.5 + (100 - h) * 0.02);               // continuous degradation
+      } else if (scenario === 'targeted') {
+        const repairBoost = 1.8 * intensity;
+        delta = -(0.6) + repairBoost * (i === 1 ? 1 : 0.3);  // front-loaded improvement
+      } else {
+        const repairBoost = 3.5 * intensity;
+        delta = -(0.3) + repairBoost * (i <= 2 ? 1 : 0.1);   // strong early improvement
+      }
+      h = Math.max(5, Math.min(100, h + delta));
+      return Math.round(h);
+    });
+  }
+
+  // Take top 5 districts
+  const districts = _twinData.slice(0, 5);
+  const COLORS = ['#00D4FF','#10B981','#F59E0B','#EF4444','#a78bfa'];
+
+  const datasets = districts.map((d, i) => ({
+    label:           d.district,
+    data:            project(d.health, scenario, intensity, months),
+    borderColor:     COLORS[i],
+    backgroundColor: COLORS[i] + '12',
+    tension:         0.4,
+    fill:            false,
+    pointRadius:     3,
+  }));
+
+  if (simChart) simChart.destroy();
+  simChart = new Chart(document.getElementById('sim-chart'), {
+    type: 'line',
+    data: { labels: months, datasets },
+    options: {
+      plugins: { legend:{ labels:{ color:'rgba(255,255,255,0.5)', font:{ size:11 } } } },
+      scales: {
+        x: { ticks:{ color:'rgba(255,255,255,0.4)' }, grid:{ color:'rgba(255,255,255,0.05)' } },
+        y: { min:0, max:100, ticks:{ color:'rgba(255,255,255,0.4)' }, grid:{ color:'rgba(255,255,255,0.05)' } },
+      },
+    },
+  });
+
+  // Outcome summary
+  const avgNow = Math.round(districts.reduce((s,d) => s+d.health, 0) / (districts.length||1));
+  const projected6m = datasets.map(ds => ds.data[6]).reduce((s,v) => s+v, 0) / (datasets.length||1);
+  const delta6m = Math.round(projected6m - avgNow);
+  const co2Impact = Math.abs(Math.round(delta6m * 12));   // rough proxy
+  const scenarioLabel = { none:'No Action', targeted:'Targeted Repairs', full:'Full Repair Plan' }[scenario];
+  const outcomeColor  = delta6m >= 0 ? '#10B981' : '#EF4444';
+  const arrow = delta6m >= 0 ? '↑' : '↓';
+
+  document.getElementById('sim-outcomes').innerHTML = `
+    <div class="rounded-xl p-4 text-center" style="background:rgba(124,58,237,0.06);border:1px solid rgba(124,58,237,0.15)">
+      <div style="color:rgba(255,255,255,0.4);font-size:10px;font-family:monospace;text-transform:uppercase;margin-bottom:6px">Scenario</div>
+      <div style="color:#a78bfa;font-weight:700;font-size:16px">${scenarioLabel}</div>
+    </div>
+    <div class="rounded-xl p-4 text-center" style="background:${outcomeColor}0a;border:1px solid ${outcomeColor}20">
+      <div style="color:rgba(255,255,255,0.4);font-size:10px;font-family:monospace;text-transform:uppercase;margin-bottom:6px">6-Month Health Δ</div>
+      <div style="color:${outcomeColor};font-weight:700;font-size:22px">${arrow} ${Math.abs(delta6m)} pts</div>
+    </div>
+    <div class="rounded-xl p-4 text-center" style="background:rgba(16,185,129,0.05);border:1px solid rgba(16,185,129,0.15)">
+      <div style="color:rgba(255,255,255,0.4);font-size:10px;font-family:monospace;text-transform:uppercase;margin-bottom:6px">CO₂ Impact (est.)</div>
+      <div style="color:#10B981;font-weight:700;font-size:22px">${delta6m >= 0 ? '−' : '+'}${co2Impact} kg/d</div>
+    </div>`;
+}
+</script>
+{% endblock %}

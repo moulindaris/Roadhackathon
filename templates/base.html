@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}RoadWatch AI{% endblock %}</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#00D4FF" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans:    ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono:    ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cyan:   { DEFAULT: '#00D4FF', 50:'#E0FAFF', 600:'#00B8E0', 700:'#0096BF' },
+            purple: { DEFAULT: '#7C3AED', 600:'#6D28D9' },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}" />
+
+  <!-- Low bandwidth mode overrides -->
+  <style>
+    body.low-bandwidth .animate-bounce,
+    body.low-bandwidth .animate-pulse,
+    body.low-bandwidth .animate-spin { animation: none !important; }
+    body.low-bandwidth .blob,
+    body.low-bandwidth .grid-overlay  { display: none !important; }
+    body.low-bandwidth .glass-card    { backdrop-filter: none !important; }
+    body.low-bandwidth *              { transition-duration: 0ms !important; }
+    /* Language selector dropdown */
+    #lang-menu { min-width:160px }
+  </style>
+
+  {% block head_extra %}{% endblock %}
+</head>
+
+<body class="bg-[#07080F] text-white font-sans antialiased" id="rw-body">
+  <!-- ARIA live region for screen readers / language announcements -->
+  <div id="a11y-live" aria-live="polite" aria-atomic="true"
+       class="sr-only" style="position:absolute;left:-9999px"></div>
+
+  <!-- ── NETWORK PULSE BAR ───────────────────────────────────────────────── -->
+  <div id="network-pulse-bar"
+       class="fixed top-0 left-0 right-0 z-[70] flex items-center justify-between px-4 overflow-hidden"
+       style="height:36px;background:rgba(4,5,12,0.96);border-bottom:1px solid rgba(0,212,255,0.08);font-size:11px;backdrop-filter:blur(12px)">
+
+    <!-- Left: live network signal -->
+    <div class="flex items-center gap-2.5 flex-shrink-0">
+      <span class="relative flex items-center">
+        <span id="npb-dot"
+              style="display:block;width:7px;height:7px;border-radius:50%;background:#10B981;
+                     box-shadow:0 0 6px #10B981;animation:npbPulse 2s ease-in-out infinite"></span>
+      </span>
+      <span class="font-mono font-medium tracking-wider text-white/80" id="npb-label">
+        ROADWATCH LIVE NETWORK
+      </span>
+      <span class="text-white/20 hidden sm:inline">·</span>
+      <span class="hidden sm:inline font-mono font-bold text-[#00D4FF]" id="npb-signals">—</span>
+      <span class="hidden sm:inline text-white/35">LIVE SIGNALS</span>
+    </div>
+
+    <!-- Centre: marquee links -->
+    <div class="hidden md:flex items-center gap-3 text-white/40 overflow-hidden">
+      <a href="/command" class="hover:text-white transition-colors flex items-center gap-1">
+        <i class="fa-solid fa-tower-broadcast text-red-400 text-[9px]"></i>Command Center
+      </a>
+      <span class="text-white/15">·</span>
+      <a href="/road-dna" class="hover:text-white transition-colors flex items-center gap-1">
+        <i class="fa-solid fa-dna text-purple-400 text-[9px]"></i>Road Profile
+      </a>
+      <span class="text-white/15">·</span>
+      <a href="/simulation" class="hover:text-white transition-colors flex items-center gap-1">
+        <i class="fa-solid fa-play text-[#00D4FF] text-[9px]"></i>Live Simulation
+      </a>
+      <span class="text-white/15">·</span>
+      <span class="text-[#00D4FF] font-semibold tracking-wide">NEW</span>
+      <span class="text-white/35">Satellite Fusion · Time Travel · Transparency Timeline</span>
+    </div>
+
+    <!-- Right: timestamp + crisis toggle -->
+    <div class="flex items-center gap-3 flex-shrink-0">
+      <span class="hidden sm:inline font-mono text-white/25 text-[10px]" id="npb-time">—</span>
+      <button id="crisis-toggle-btn"
+              onclick="toggleCrisisMode()"
+              title="Activate National Crisis Mode"
+              class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[10px] font-bold tracking-wider transition-all duration-300"
+              style="border-color:rgba(239,68,68,0.25);color:rgba(239,68,68,0.6);background:rgba(239,68,68,0.05)">
+        <i class="fa-solid fa-hexagon-exclamation text-[9px]"></i>
+        <span id="crisis-btn-label">CRISIS</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── CRISIS BANNER (hidden until activated) ──────────────────────── -->
+  <div id="crisis-banner"
+       class="hidden fixed top-[36px] left-0 right-0 z-[65] flex items-center justify-center gap-3 py-2"
+       style="background:rgba(239,68,68,0.12);border-bottom:1px solid rgba(239,68,68,0.3);backdrop-filter:blur(12px)">
+    <i class="fa-solid fa-triangle-exclamation text-red-400 animate-bounce"></i>
+    <span class="font-mono font-bold text-red-400 text-xs tracking-widest">MONSOON EMERGENCY ACTIVE</span>
+    <span class="text-white/40 text-xs">·</span>
+    <span class="text-white/50 text-xs" id="crisis-region">All Districts · Flood Corridors Activated</span>
+    <i class="fa-solid fa-triangle-exclamation text-red-400 animate-bounce"></i>
+  </div>
+
+  <!-- ── NAVBAR ─────────────────────────────────────────────────────────── -->
+  <nav id="navbar" class="fixed left-0 right-0 z-50 transition-all duration-500" id="navbar"
+       style="top:36px">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+
+        <!-- Logo — RoadWatch OS -->
+        <a href="/" class="flex items-center gap-2.5 group">
+          <div class="relative w-9 h-9">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#00D4FF] to-[#7C3AED] flex items-center justify-center
+                        group-hover:shadow-[0_0_20px_rgba(0,212,255,0.4)] transition-all duration-500">
+              <i class="fa-solid fa-road text-white text-sm"></i>
+            </div>
+            <!-- Neural pulse ring -->
+            <span id="logo-pulse-ring"
+                  class="absolute inset-0 rounded-xl border border-[#00D4FF]/30"
+                  style="animation:logoPulse 3s ease-in-out infinite"></span>
+          </div>
+          <div class="flex flex-col leading-none">
+            <span class="font-display font-bold text-lg text-white tracking-tight">
+              Road<span class="text-[#00D4FF]">Watch</span>
+            </span>
+            <span class="font-mono text-[9px] font-bold tracking-[0.2em]"
+                  style="color:#7C3AED;letter-spacing:0.18em">INTELLIGENCE OS</span>
+          </div>
+        </a>
+
+        <!-- Desktop Nav -->
+        <div class="hidden md:flex items-center gap-0.5">
+          <a href="/"          class="nav-link {% if request.endpoint == 'index'         %}active{% endif %}">
+            <i class="fa-solid fa-house-chimney mr-1.5"></i>Home
+          </a>
+          <a href="/detect"    class="nav-link {% if request.endpoint == 'detect_page'   %}active{% endif %}">
+            <i class="fa-solid fa-brain mr-1.5"></i>AI Detect
+          </a>
+          <a href="/map"       class="nav-link {% if request.endpoint == 'map_page'      %}active{% endif %}">
+            <i class="fa-solid fa-map-location-dot mr-1.5"></i>Live Map
+          </a>
+          <a href="/dashboard" class="nav-link {% if request.endpoint == 'dashboard_page'%}active{% endif %}">
+            <i class="fa-solid fa-chart-line mr-1.5"></i>Dashboard
+          </a>
+          <a href="/report"    class="nav-link {% if request.endpoint == 'report_page'   %}active{% endif %}">
+            <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Report
+          </a>
+          <a href="/leaderboard" class="nav-link {% if request.endpoint == 'leaderboard_page'%}active{% endif %}">
+            <i class="fa-solid fa-trophy mr-1.5"></i>Leaderboard
+          </a>
+
+          <!-- More dropdown -->
+          <div class="relative group">
+            <button class="nav-link flex items-center gap-1">
+              More <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-300 group-hover:rotate-180"></i>
+            </button>
+            <div class="absolute right-0 top-full mt-2 w-56 glass-card border border-white/10 py-1.5 rounded-2xl shadow-2xl
+                        opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
+                        transition-all duration-200 translate-y-1 group-hover:translate-y-0 z-50">
+              <a href="/command" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-tower-broadcast text-red-400 w-4"></i>Command Center
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded font-bold" style="background:rgba(239,68,68,0.15);color:#EF4444">LIVE</span>
+              </a>
+              <a href="/simulation" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-play text-[#00D4FF] w-4"></i>Live Simulation
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded font-bold" style="background:rgba(0,212,255,0.1);color:#00D4FF">NEW</span>
+              </a>
+              <a href="/digital-twin" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-diagram-project text-[#00D4FF] w-4"></i>Digital Twin
+              </a>
+              <a href="/road-dna" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-dna text-purple-400 w-4"></i>Road Profile
+              </a>
+              <a href="/time-travel" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-clock-rotate-left text-amber-400 w-4"></i>Time Travel
+              </a>
+              <a href="/timeline" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-timeline text-[#00D4FF] w-4"></i>Transparency Timeline
+              </a>
+              <a href="/roads" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-road text-[#00D4FF] w-4"></i>Road Database
+              </a>
+              <a href="/governance" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-scale-balanced text-amber-400 w-4"></i>Governance
+              </a>
+              <a href="/blockchain" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-link text-purple-400 w-4"></i>Blockchain Ledger
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded font-bold" style="background:rgba(124,58,237,0.1);color:#a78bfa">NEW</span>
+              </a>
+              <a href="/carbon" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-leaf text-green-400 w-4"></i>CO₂ Impact
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded font-bold" style="background:rgba(16,185,129,0.1);color:#10B981">NEW</span>
+              </a>
+              <a href="/data-sources" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-database text-[#00D4FF] w-4"></i>Data Sources
+              </a>
+              <div style="height:1px;background:rgba(255,255,255,0.06);margin:4px 16px"></div>
+              <a href="/corruption" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-magnifying-glass-chart text-red-400 w-4"></i>Corruption Tracker
+              </a>
+              <a href="/sensor" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-wave-square text-purple-400 w-4"></i>Sensor Data
+              </a>
+              <a href="/sensor-analysis" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-chart-line text-cyan-400 w-4"></i>Sensor Reports
+              </a>
+              <a href="/satellite" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-satellite text-blue-400 w-4"></i>Satellite
+                <span class="ml-auto text-[9px] px-1.5 py-0.5 rounded font-bold" style="background:rgba(59,130,246,0.15);color:#60a5fa">NEW</span>
+              </a>
+              <a href="/community" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-white/70 hover:text-white hover:bg-white/5 transition rounded-lg mx-1">
+                <i class="fa-solid fa-people-group text-green-400 w-4"></i>Community Hub
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Country Selector + CTA + Hamburger -->
+        <div class="flex items-center gap-3">
+          <!-- Country abstraction layer -->
+          <div class="relative hidden lg:block">
+            <button id="country-btn"
+                    onclick="toggleCountryMenu()"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all"
+                    style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.6)">
+              <span id="country-flag">🇮🇳</span>
+              <span id="country-label">India</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-white/30 ml-0.5"></i>
+            </button>
+            <div id="country-menu"
+                 class="absolute right-0 top-full mt-2 w-44 glass-card border border-white/10 py-1 rounded-xl shadow-2xl hidden z-50">
+              {% for flag, name, code in [('🇮🇳','India','India'),('🇺🇸','USA','USA'),('🇬🇧','UK','UK'),('🇦🇺','Australia','Australia')] %}
+              <button onclick="setCountry('{{ flag }}','{{ name }}','{{ code }}')"
+                      class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left">
+                <span>{{ flag }}</span><span>{{ name }}</span>
+              </button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Language selector -->
+          <div class="relative hidden lg:block">
+            <button id="lang-btn"
+                    onclick="toggleLangMenu()"
+                    title="Select language"
+                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-all"
+                    style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.6)">
+              <i class="fa-solid fa-globe text-[11px]" style="color:#00D4FF"></i>
+              <span id="lang-btn-label">EN</span>
+              <i class="fa-solid fa-chevron-down text-[9px] text-white/30 ml-0.5"></i>
+            </button>
+            <div id="lang-menu"
+                 class="absolute right-0 top-full mt-2 glass-card border border-white/10 py-1 rounded-xl shadow-2xl hidden z-50"
+                 style="min-width:160px">
+              <button onclick="setLang('en')"  class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left"><span>🇬🇧</span><span>English</span></button>
+              <button onclick="setLang('ta')"  class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left"><span>🇮🇳</span><span>தமிழ்</span></button>
+              <button onclick="setLang('hi')"  class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left"><span>🇮🇳</span><span>हिंदी</span></button>
+              <button onclick="setLang('te')"  class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left"><span>🇮🇳</span><span>తెలుగు</span></button>
+              <button onclick="setLang('kn')"  class="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 transition text-left"><span>🇮🇳</span><span>ಕನ್ನಡ</span></button>
+            </div>
+          </div>
+
+          <!-- Voice navigation -->
+          <button id="voice-nav-btn"
+                  onclick="startVoiceNav()"
+                  title="Voice Navigation"
+                  class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg transition-all"
+                  style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1)">
+            <i class="fa-solid fa-microphone text-xs" style="color:rgba(255,255,255,0.4)"></i>
+          </button>
+
+          <!-- Low bandwidth toggle -->
+          <button id="low-bw-btn"
+                  onclick="toggleLowBandwidth()"
+                  title="Low Bandwidth Mode"
+                  class="hidden sm:flex items-center justify-center w-8 h-8 rounded-lg transition-all"
+                  style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1)">
+            <i class="fa-solid fa-gauge-simple-low text-xs" style="color:rgba(255,255,255,0.4)"></i>
+          </button>
+
+          <a href="/report" class="hidden sm:inline-flex btn-primary text-sm px-4 py-2">
+            <i class="fa-solid fa-plus mr-1.5"></i>Report Hazard
+          </a>
+          <button id="hamburger" class="md:hidden p-2 rounded-lg hover:bg-white/10 transition">
+            <i class="fa-solid fa-bars text-lg"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Menu -->
+      <div id="mobile-menu" class="md:hidden hidden pb-4 space-y-1">
+        <a href="/"          class="mobile-nav-link">Home</a>
+        <a href="/detect"    class="mobile-nav-link">AI Detect</a>
+        <a href="/map"       class="mobile-nav-link">Live Map</a>
+        <a href="/dashboard" class="mobile-nav-link">Dashboard</a>
+        <a href="/report"    class="mobile-nav-link">Report Hazard</a>
+        <a href="/leaderboard"  class="mobile-nav-link">Leaderboard</a>
+        <a href="/simulation"   class="mobile-nav-link">Live Simulation</a>
+        <a href="/digital-twin" class="mobile-nav-link">Digital Twin</a>
+        <a href="/road-dna"     class="mobile-nav-link">Road Profile</a>
+        <a href="/time-travel"  class="mobile-nav-link">Time Travel</a>
+        <a href="/timeline"     class="mobile-nav-link">Transparency Timeline</a>
+        <a href="/roads"        class="mobile-nav-link">Road Database</a>
+        <a href="/governance"   class="mobile-nav-link">Governance</a>
+        <a href="/data-sources" class="mobile-nav-link">Data Sources</a>
+        <a href="/corruption"   class="mobile-nav-link">Corruption Tracker</a>
+        <a href="/sensor"       class="mobile-nav-link">Sensor Data</a>
+        <a href="/community"    class="mobile-nav-link">Community Hub</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ── MAIN CONTENT ───────────────────────────────────────────────────── -->
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- ── FOOTER ─────────────────────────────────────────────────────────── -->
+  {% block footer %}
+  <footer class="border-t border-white/5 py-12 mt-16">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="flex flex-col items-center text-center mb-8">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-[#00D4FF] to-[#7C3AED] flex items-center justify-center">
+            <i class="fa-solid fa-road text-white text-xs"></i>
+          </div>
+          <div class="text-left">
+            <div class="font-display font-bold text-[#00D4FF] leading-none">RoadWatch</div>
+            <div class="font-mono text-[8px] font-bold tracking-[0.25em]" style="color:#7C3AED">INTELLIGENCE OS</div>
+          </div>
+        </div>
+        <p class="text-white/40 text-sm mb-1">India's National Infrastructure CivicOS</p>
+        <p class="text-white/20 text-xs">Built for National Road Safety Hackathon 2026 · IIT Madras · v3.0</p>
+      </div>
+
+      <!-- Footer network pulse -->
+      <div class="flex items-center justify-center gap-4 pt-6 border-t border-white/5">
+        <div class="flex items-center gap-2 text-xs text-white/25">
+          <span style="width:6px;height:6px;border-radius:50%;background:#10B981;display:inline-block;animation:npbPulse 2s ease-in-out infinite"></span>
+          Network Active
+        </div>
+        <span class="text-white/10">·</span>
+        <span class="text-xs text-white/25 font-mono" id="footer-signal-count">— live signals</span>
+        <span class="text-white/10">·</span>
+        <a href="/command" class="text-xs text-white/25 hover:text-white/50 transition">Command Center</a>
+        <span class="text-white/10">·</span>
+        <a href="/timeline" class="text-xs text-white/25 hover:text-white/50 transition">Transparency</a>
+      </div>
+    </div>
+  </footer>
+  {% endblock %}
+
+  <!-- ── MOBILE BOTTOM NAV ─────────────────────────────────────────────── -->
+  <nav id="mobile-bottom-nav"
+       class="md:hidden fixed bottom-0 left-0 right-0 z-[60] safe-area-inset-bottom"
+       style="background:rgba(7,8,15,0.92);backdrop-filter:blur(20px);border-top:1px solid rgba(255,255,255,0.07)">
+    <div class="grid grid-cols-5 h-16">
+      <a href="/" class="mobile-tab {% if request.endpoint == 'index' %}active{% endif %}">
+        <i class="fa-solid fa-house-chimney text-lg mb-0.5"></i>
+        <span>Home</span>
+      </a>
+      <a href="/detect" class="mobile-tab {% if request.endpoint == 'detect_page' %}active{% endif %}">
+        <i class="fa-solid fa-brain text-lg mb-0.5"></i>
+        <span>Detect</span>
+      </a>
+      <a href="/report" class="mobile-tab-center">
+        <div class="w-12 h-12 rounded-full flex items-center justify-center -mt-5 shadow-lg"
+             style="background:linear-gradient(135deg,#00D4FF,#7C3AED);box-shadow:0 0 20px rgba(0,212,255,0.4)">
+          <i class="fa-solid fa-plus text-white text-lg"></i>
+        </div>
+        <span class="text-[9px] mt-0.5">Report</span>
+      </a>
+      <a href="/map" class="mobile-tab {% if request.endpoint == 'map_page' %}active{% endif %}">
+        <i class="fa-solid fa-map-location-dot text-lg mb-0.5"></i>
+        <span>Map</span>
+      </a>
+      <a href="/dashboard" class="mobile-tab {% if request.endpoint == 'dashboard_page' %}active{% endif %}">
+        <i class="fa-solid fa-chart-line text-lg mb-0.5"></i>
+        <span>Stats</span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 right-4 z-[9999] flex flex-col gap-2 md:bottom-6 md:right-6"></div>
+
+  <!-- Scripts -->
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+  <!-- ── GLOBAL NETWORK PULSE SYSTEM ──────────────────────────────────── -->
+  <script>
+  /* ── RoadWatch Intelligence Network — global heartbeat ─────────────── */
+  (function() {
+    const BASE_SIGNALS   = 12_482;
+    const SIGNAL_DRIFT   = 40;
+    let   signalCount    = BASE_SIGNALS;
+    let   crisisActive   = false;
+    let   crisisTimeout  = null;
+
+    /* live clock */
+    function tick() {
+      const now = new Date();
+      const ts  = now.toLocaleTimeString('en-IN', { hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+      const el  = document.getElementById('npb-time');
+      if (el) el.textContent = ts;
+    }
+
+    /* signal counter drift */
+    function driftSignals() {
+      signalCount += Math.floor(Math.random() * SIGNAL_DRIFT * 2 - SIGNAL_DRIFT);
+      signalCount  = Math.max(12_000, Math.min(13_200, signalCount));
+      const fmt    = signalCount.toLocaleString('en-IN');
+      const el     = document.getElementById('npb-signals');
+      if (el) el.textContent = fmt;
+      const fel = document.getElementById('footer-signal-count');
+      if (fel) fel.textContent = fmt + ' live signals';
+    }
+
+    setInterval(tick,          1000);
+    setInterval(driftSignals,  4000);
+    tick(); driftSignals();
+
+    /* ── CRISIS MODE ───────────────────────────────────────────────────── */
+    window.toggleCrisisMode = function() {
+      crisisActive = !crisisActive;
+      const body      = document.getElementById('rw-body');
+      const banner    = document.getElementById('crisis-banner');
+      const btnLabel  = document.getElementById('crisis-btn-label');
+      const npbDot    = document.getElementById('npb-dot');
+      const btn       = document.getElementById('crisis-toggle-btn');
+
+      if (crisisActive) {
+        /* apply crisis state */
+        body.classList.add('crisis-mode');
+        banner?.classList.remove('hidden');
+        if (btnLabel)  btnLabel.textContent  = 'DEACTIVATE';
+        if (btn) {
+          btn.style.borderColor = 'rgba(239,68,68,0.6)';
+          btn.style.color       = '#EF4444';
+          btn.style.background  = 'rgba(239,68,68,0.15)';
+        }
+        if (npbDot) {
+          npbDot.style.background  = '#EF4444';
+          npbDot.style.boxShadow   = '0 0 10px #EF4444';
+        }
+        document.getElementById('npb-label').textContent = '⚠ EMERGENCY — ROADWATCH ALERT NETWORK';
+        window.showToast?.('CRISIS MODE ACTIVATED — Monsoon Emergency Protocol', 'error');
+
+        /* auto-dismiss after 60s */
+        clearTimeout(crisisTimeout);
+        crisisTimeout = setTimeout(() => { if (crisisActive) window.toggleCrisisMode(); }, 60000);
+
+      } else {
+        body.classList.remove('crisis-mode');
+        banner?.classList.add('hidden');
+        if (btnLabel)  btnLabel.textContent  = 'CRISIS';
+        if (btn) {
+          btn.style.borderColor = 'rgba(239,68,68,0.25)';
+          btn.style.color       = 'rgba(239,68,68,0.6)';
+          btn.style.background  = 'rgba(239,68,68,0.05)';
+        }
+        if (npbDot) {
+          npbDot.style.background = '#10B981';
+          npbDot.style.boxShadow  = '0 0 6px #10B981';
+        }
+        document.getElementById('npb-label').textContent = 'ROADWATCH LIVE NETWORK';
+        window.showToast?.('Crisis mode deactivated', 'success');
+      }
+
+      /* broadcast so other modules (map, etc.) can react */
+      window.dispatchEvent(new CustomEvent('rwcrisis', { detail: { active: crisisActive } }));
+    };
+
+    /* keyboard shortcut: Ctrl+Shift+K */
+    document.addEventListener('keydown', e => {
+      if (e.ctrlKey && e.shiftKey && e.key === 'K') window.toggleCrisisMode();
+    });
+
+    /* expose network API globally */
+    window.RWNetwork = { getSignalCount: () => signalCount, isCrisis: () => crisisActive };
+  })();
+  </script>
+
+  <!-- ── OFFLINE QUEUE ────────────────────────────────────────────────────── -->
+  <script>
+  (function() {
+    const QUEUE_KEY   = 'rw_offline_queue';
+    const OFFLINE_KEY = 'rw_offline_badge';
+
+    /* Offline indicator badge */
+    function updateOfflineBadge(offline) {
+      let badge = document.getElementById('offline-badge');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'offline-badge';
+        badge.style.cssText = `position:fixed;bottom:72px;left:50%;transform:translateX(-50%);
+          padding:8px 18px;border-radius:99px;font-size:12px;font-family:monospace;font-weight:700;
+          z-index:9000;transition:all 0.4s;pointer-events:none;
+          background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);color:#F87171;
+          letter-spacing:0.08em`;
+        badge.textContent = '⚠ OFFLINE — Reports will sync when reconnected';
+        document.body.appendChild(badge);
+      }
+      badge.style.display = offline ? 'block' : 'none';
+    }
+
+    /* Queue an action for later sync */
+    window.RWOfflineQueue = {
+      push: function(url, method, data) {
+        const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+        queue.push({ id: Date.now() + Math.random(), url, method, data, ts: new Date().toISOString() });
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+        updateOfflineBadge(true);
+        window.showToast?.('Saved offline — will sync when back online', 'warning');
+      },
+      count: function() {
+        return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]').length;
+      },
+    };
+
+    /* Sync when back online */
+    async function syncQueue() {
+      const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+      if (!queue.length) { updateOfflineBadge(false); return; }
+
+      window.showToast?.(`Syncing ${queue.length} offline report(s)…`, 'info');
+      const remaining = [];
+
+      for (const item of queue) {
+        try {
+          const res = await fetch(item.url, {
+            method: item.method || 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.data),
+          });
+          if (!res.ok) remaining.push(item);
+        } catch {
+          remaining.push(item);
+        }
+      }
+
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+      if (!remaining.length) {
+        updateOfflineBadge(false);
+        window.showToast?.('All offline reports synced ✓', 'success');
+      } else {
+        window.showToast?.(`${remaining.length} report(s) still pending`, 'warning');
+      }
+    }
+
+    window.addEventListener('online',  () => { updateOfflineBadge(false); syncQueue(); });
+    window.addEventListener('offline', () => { updateOfflineBadge(true);  window.showToast?.('You are offline — reports will be queued', 'warning'); });
+
+    /* Restore badge state on load */
+    if (!navigator.onLine) updateOfflineBadge(true);
+    else if (localStorage.getItem(QUEUE_KEY) && JSON.parse(localStorage.getItem(QUEUE_KEY)).length) {
+      syncQueue();  /* sync any queued items from last session */
+    }
+  })();
+  </script>
+
+  <!-- ── COUNTRY SELECTOR JS ───────────────────────────────────────────────── -->
+  <script>
+  window.RW_COUNTRY = localStorage.getItem('rw_country') || 'India';
+
+  /* Restore on load */
+  (function() {
+    const saved = localStorage.getItem('rw_country_meta');
+    if (saved) {
+      try {
+        const { flag, name } = JSON.parse(saved);
+        const fl = document.getElementById('country-flag');
+        const lb = document.getElementById('country-label');
+        if (fl) fl.textContent = flag;
+        if (lb) lb.textContent = name;
+      } catch {}
+    }
+  })();
+
+  window.setCountry = function(flag, name, code) {
+    window.RW_COUNTRY = code;
+    localStorage.setItem('rw_country', code);
+    localStorage.setItem('rw_country_meta', JSON.stringify({ flag, name }));
+    const fl = document.getElementById('country-flag');
+    const lb = document.getElementById('country-label');
+    if (fl) fl.textContent = flag;
+    if (lb) lb.textContent = name;
+    document.getElementById('country-menu').classList.add('hidden');
+    window.showToast?.(`Country set to ${flag} ${name} — complaint routing updated`, 'success');
+    window.dispatchEvent(new CustomEvent('rw-country-change', { detail: { code, name, flag } }));
+  };
+
+  window.toggleCountryMenu = function() {
+    const menu = document.getElementById('country-menu');
+    menu.classList.toggle('hidden');
+  };
+
+  /* Close country menu when clicking outside */
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#country-btn') && !e.target.closest('#country-menu')) {
+      document.getElementById('country-menu')?.classList.add('hidden');
+    }
+  });
+  </script>
+
+  <!-- i18n, voice nav, low bandwidth, SMS -->
+  <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+  <script>
+  /* Wrappers called by navbar HTML (before i18n.js DOMContentLoaded fires) */
+  window.setLang = function(lang) {
+    if (typeof applyLanguage === 'function') applyLanguage(lang);
+    document.getElementById('lang-menu')?.classList.add('hidden');
+    if (window.showToast) {
+      const names = {en:'English',ta:'Tamil / தமிழ்',hi:'Hindi / हिंदी',te:'Telugu / తెలుగు',kn:'Kannada / ಕನ್ನಡ'};
+      showToast('Language: ' + (names[lang] || lang), 'info');
+    }
+  };
+  window.toggleLangMenu = function() {
+    document.getElementById('lang-menu')?.classList.toggle('hidden');
+  };
+  /* Close lang menu on outside click */
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#lang-btn') && !e.target.closest('#lang-menu')) {
+      document.getElementById('lang-menu')?.classList.add('hidden');
+    }
+  });
+  </script>
+
+  <!-- Global error safety net -->
+  <script>
+  /* apiFetch — drop-in replacement for fetch('/api/...') with built-in error handling.
+     Usage: apiFetch('/api/roads').then(data => ...).catch(err => ...) */
+  window.apiFetch = function(url, opts) {
+    return fetch(url, opts)
+      .then(function(r) {
+        if (!r.ok) return r.json().catch(function() { throw new Error('HTTP ' + r.status); })
+                              .then(function(e) { throw new Error(e.error || ('HTTP ' + r.status)); });
+        return r.json();
+      });
+  };
+
+  /* Catch any unhandled promise rejections so they don't show as
+     red console errors when optional background data fails to load */
+  window.addEventListener('unhandledrejection', function(e) {
+    console.warn('[RoadWatch] Unhandled promise rejection (non-critical):', e.reason);
+    e.preventDefault();
+  });
+  </script>
+
+  {% block scripts %}{% endblock %}
+
+  <!-- ── GLOBAL AI ASSISTANT ──────────────────────────────────────────────── -->
+  <style>
+  #gai-fab {
+    position:fixed;bottom:90px;right:20px;z-index:9800;
+    width:52px;height:52px;border-radius:50%;
+    background:linear-gradient(135deg,#00D4FF,#7C3AED);
+    box-shadow:0 4px 20px rgba(0,212,255,0.4);
+    border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:all 0.3s;
+  }
+  #gai-fab:hover { transform:scale(1.1);box-shadow:0 6px 28px rgba(0,212,255,0.55); }
+  #gai-fab .badge {
+    position:absolute;top:-3px;right:-3px;
+    width:18px;height:18px;border-radius:50%;
+    background:#EF4444;color:#fff;
+    font-size:10px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    animation:npbPulse 2s ease-in-out infinite;
+  }
+  #gai-panel {
+    position:fixed;bottom:152px;right:16px;z-index:9800;
+    width:360px;max-width:calc(100vw - 32px);
+    border-radius:20px;overflow:hidden;
+    box-shadow:0 20px 60px rgba(0,0,0,0.6);
+    display:flex;flex-direction:column;
+    background:#0C0D18;border:1px solid rgba(0,212,255,0.2);
+    transform:scale(0.85) translateY(20px);
+    opacity:0;pointer-events:none;
+    transition:all 0.25s cubic-bezier(0.34,1.56,0.64,1);
+    max-height:500px;
+  }
+  #gai-panel.open {
+    transform:scale(1) translateY(0);
+    opacity:1;pointer-events:all;
+  }
+  .gai-msg-bot  { display:flex;gap:8px;align-items:flex-start;margin-bottom:10px; }
+  .gai-msg-user { display:flex;justify-content:flex-end;margin-bottom:10px; }
+  .gai-bubble-bot {
+    background:rgba(255,255,255,0.06);
+    border-radius:16px 16px 16px 4px;
+    padding:10px 14px;font-size:13px;
+    color:rgba(255,255,255,0.85);line-height:1.5;
+    max-width:85%;
+  }
+  .gai-bubble-user {
+    background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(124,58,237,0.15));
+    border:1px solid rgba(0,212,255,0.2);
+    border-radius:16px 16px 4px 16px;
+    padding:10px 14px;font-size:13px;
+    color:rgba(255,255,255,0.9);line-height:1.5;
+    max-width:85%;
+  }
+  @media(max-width:480px) {
+    #gai-panel { right:8px;left:8px;width:auto; }
+    #gai-fab   { bottom:80px;right:16px; }
+  }
+  @media(min-width:768px) {
+    #gai-fab { bottom:30px; }
+    #gai-panel { bottom:92px; }
+  }
+  </style>
+
+  <!-- FAB button -->
+  <button id="gai-fab" onclick="gaiToggle()" title="Ask AI Assistant">
+    <i class="fa-solid fa-robot text-white text-xl" id="gai-fab-icon"></i>
+    <span class="badge" id="gai-notif">1</span>
+  </button>
+
+  <!-- Chat panel -->
+  <div id="gai-panel">
+    <!-- Header -->
+    <div class="flex items-center gap-3 p-4" style="border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(0,212,255,0.04)">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+           style="background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(124,58,237,0.2));border:1px solid rgba(0,212,255,0.25)">
+        <i class="fa-solid fa-robot text-[#00D4FF] text-sm"></i>
+      </div>
+      <div class="flex-1">
+        <div class="font-semibold text-white text-sm">RoadWatch AI Assistant</div>
+        <div class="flex items-center gap-1.5">
+          <span style="width:6px;height:6px;border-radius:50%;background:#10B981;display:inline-block;animation:npbPulse 2s infinite"></span>
+          <span class="text-white/35 text-xs">Online · Ask me anything</span>
+        </div>
+      </div>
+      <button onclick="gaiToggle()" class="text-white/30 hover:text-white transition p-1">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+
+    <!-- Messages -->
+    <div id="gai-messages" class="flex-1 overflow-y-auto p-4" style="min-height:180px;max-height:280px">
+      <div class="gai-msg-bot">
+        <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center"
+             style="background:rgba(0,212,255,0.12)">
+          <i class="fa-solid fa-robot text-[#00D4FF]" style="font-size:10px"></i>
+        </div>
+        <div class="gai-bubble-bot">
+          Hi! I'm your <strong>RoadWatch AI Assistant</strong>. I can help you with:<br>
+          🛣 Reporting road hazards · 🗺 Live map · 📊 Dashboard<br>
+          🏛 Governance · ⛓ Blockchain · 🌿 Carbon impact &amp; more.<br><br>
+          What would you like to know?
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick suggestions -->
+    <div id="gai-chips" class="px-3 pb-2 flex flex-wrap gap-1.5 overflow-x-auto">
+      {% for chip in ["How to report?","What is RQI?","How to verify?","Governance?","Blockchain?","Civic points?"] %}
+      <button onclick="gaiAsk('{{ chip }}')"
+              class="text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap transition hover:bg-[#00D4FF]/10"
+              style="border:1px solid rgba(0,212,255,0.2);color:rgba(0,212,255,0.7)">{{ chip }}</button>
+      {% endfor %}
+    </div>
+
+    <!-- Input -->
+    <div class="p-3 flex gap-2" style="border-top:1px solid rgba(255,255,255,0.06)">
+      <input id="gai-input" type="text" placeholder="Ask anything about RoadWatch…"
+             class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm
+                    placeholder-white/20 focus:outline-none focus:border-[#00D4FF]/40 transition"
+             onkeydown="if(event.key==='Enter') gaiSend()" />
+      <button onclick="gaiSend()"
+              class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition"
+              style="background:linear-gradient(135deg,#00D4FF,#7C3AED)">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    let open = false;
+
+    window.gaiToggle = function() {
+      open = !open;
+      document.getElementById('gai-panel').classList.toggle('open', open);
+      const icon = document.getElementById('gai-fab-icon');
+      icon.className = open ? 'fa-solid fa-xmark text-white text-xl' : 'fa-solid fa-robot text-white text-xl';
+      document.getElementById('gai-notif').style.display = 'none';
+      if (open) document.getElementById('gai-input').focus();
+    };
+
+    window.gaiAsk = function(text) {
+      document.getElementById('gai-input').value = text;
+      gaiSend();
+    };
+
+    window.gaiSend = function() {
+      const inp  = document.getElementById('gai-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+
+      // User bubble
+      const msgs = document.getElementById('gai-messages');
+      const uDiv = document.createElement('div');
+      uDiv.className = 'gai-msg-user';
+      uDiv.innerHTML = `<div class="gai-bubble-user">${text}</div>`;
+      msgs.appendChild(uDiv);
+
+      // Typing indicator
+      const typing = document.createElement('div');
+      typing.id = 'gai-typing';
+      typing.className = 'gai-msg-bot';
+      typing.innerHTML = `
+        <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center" style="background:rgba(0,212,255,0.12)">
+          <i class="fa-solid fa-robot text-[#00D4FF]" style="font-size:10px"></i></div>
+        <div class="gai-bubble-bot">
+          <span class="inline-flex gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:0ms"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:100ms"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:200ms"></span>
+          </span>
+        </div>`;
+      msgs.appendChild(typing);
+      msgs.scrollTop = msgs.scrollHeight;
+
+      fetch('/api/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: text, page: window.location.pathname }),
+      })
+      .then(r => r.json())
+      .then(d => {
+        document.getElementById('gai-typing')?.remove();
+        const bDiv = document.createElement('div');
+        bDiv.className = 'gai-msg-bot';
+        bDiv.innerHTML = `
+          <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center" style="background:rgba(0,212,255,0.12)">
+            <i class="fa-solid fa-robot text-[#00D4FF]" style="font-size:10px"></i></div>
+          <div class="gai-bubble-bot">${(d.answer||'Sorry, I could not process that.').replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')}</div>`;
+        msgs.appendChild(bDiv);
+
+        // Show suggested follow-up chips
+        if (d.suggestions && d.suggestions.length) {
+          const chipBox = document.getElementById('gai-chips');
+          chipBox.innerHTML = d.suggestions.map(s =>
+            `<button onclick="gaiAsk('${s.replace(/'/g,"\\'")}'"
+                    class="text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap transition hover:bg-[#00D4FF]/10"
+                    style="border:1px solid rgba(0,212,255,0.2);color:rgba(0,212,255,0.7)">${s}</button>`
+          ).join('');
+        }
+        msgs.scrollTop = msgs.scrollHeight;
+      })
+      .catch(() => {
+        document.getElementById('gai-typing')?.remove();
+        const bDiv = document.createElement('div');
+        bDiv.className = 'gai-msg-bot';
+        bDiv.innerHTML = `<div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center" style="background:rgba(0,212,255,0.12)"><i class="fa-solid fa-robot text-[#00D4FF]" style="font-size:10px"></i></div>
+          <div class="gai-bubble-bot">Network error — please try again.</div>`;
+        msgs.appendChild(bDiv);
+        msgs.scrollTop = msgs.scrollHeight;
+      });
+    };
+  })();
+  </script>
+
+  <!-- PWA Service Worker registration -->
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
+        .then(reg => {
+          /* Request background-sync permission once SW is active */
+          if ('SyncManager' in window && reg.active) {
+            reg.sync.register('rw-report-sync').catch(() => {});
+          }
+        })
+        .catch(() => {});
+    });
+  }
+  </script>
+</body>
+</html>

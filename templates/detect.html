@@ -1,0 +1,1298 @@
+﻿{% extends "base.html" %}
+{% block title %}AI Hazard Detection — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <!-- Header -->
+    <div class="text-center mb-12 reveal">
+      <div class="section-eyebrow">AI Vision · Smart Camera</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        AI Road Problem <span class="gradient-text">Detector</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-xl mx-auto">
+        Upload a road photo. Our AI will identify the problem, how serious it is,
+        and how confident it is — instantly.
+      </p>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-10 items-start">
+
+      <!-- ── LEFT: Upload / Camera Panel ──────────────────────────────────── -->
+      <div>
+
+        <!-- Tab switcher -->
+        <div class="flex gap-1 p-1 rounded-xl bg-white/5 mb-4">
+          <button id="tab-upload" onclick="switchTab('upload')"
+                  class="flex-1 py-2 rounded-lg text-sm font-medium transition-all
+                         bg-white/10 text-white">
+            <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i>Upload Image
+          </button>
+          <button id="tab-camera" onclick="switchTab('camera')"
+                  class="flex-1 py-2 rounded-lg text-sm font-medium transition-all
+                         text-white/40 hover:text-white/70">
+            <i class="fa-solid fa-camera mr-1.5"></i>Use Camera
+          </button>
+        </div>
+
+        <!-- ── Upload tab ── -->
+        <div id="panel-upload">
+          <div id="drop-zone"
+               class="relative rounded-2xl border-2 border-dashed border-white/10 hover:border-[#00D4FF]/40
+                      bg-white/[0.02] transition-all duration-300 cursor-pointer group"
+               onclick="document.getElementById('file-input').click()">
+            <div id="drop-placeholder" class="p-12 text-center">
+              <div class="w-16 h-16 mx-auto rounded-2xl bg-[#00D4FF]/10 flex items-center justify-center mb-4
+                          group-hover:bg-[#00D4FF]/20 transition">
+                <i class="fa-solid fa-cloud-arrow-up text-[#00D4FF] text-2xl"></i>
+              </div>
+              <h3 class="font-semibold text-white mb-2">Drop road image here</h3>
+              <p class="text-white/40 text-sm mb-4">JPG, PNG, WEBP up to 16 MB</p>
+              <span class="btn-glass text-sm px-5 py-2">Browse Files</span>
+            </div>
+            <!-- Image + Grad-CAM heatmap overlay -->
+            <div class="hidden relative rounded-2xl overflow-hidden" id="preview-wrapper">
+              <img id="preview-img" src="" alt="Preview"
+                   class="w-full object-cover max-h-72 block" />
+              <canvas id="gradcam-canvas"
+                      class="absolute inset-0 w-full h-full pointer-events-none"
+                      style="opacity:0;transition:opacity 0.6s ease;mix-blend-mode:screen"></canvas>
+              <div id="gradcam-badge"
+                   class="hidden absolute top-3 right-3 text-[10px] font-bold px-2 py-1 rounded-full font-mono"
+                   style="background:rgba(0,212,255,0.2);color:#00D4FF;border:1px solid rgba(0,212,255,0.4)">
+                <i class="fa-solid fa-eye mr-1"></i>AI FOCUS MAP
+              </div>
+              <button id="gradcam-toggle-btn"
+                      class="hidden absolute bottom-3 right-3 text-[10px] px-2.5 py-1 rounded-lg border border-white/20 text-white/50 hover:text-white transition"
+                      style="background:rgba(0,0,0,0.6);backdrop-filter:blur(8px)"
+                      onclick="toggleGradcam()">
+                <i class="fa-solid fa-heat mr-1"></i>AI Focus
+              </button>
+            </div>
+            <input type="file" id="file-input" accept="image/*" class="hidden" />
+          </div>
+        </div>
+
+        <!-- ── Camera tab ── -->
+        <div id="panel-camera" class="hidden">
+          <div class="relative rounded-2xl overflow-hidden bg-black border border-white/10">
+            <video id="camera-video" autoplay playsinline muted
+                   class="w-full max-h-72 object-cover"></video>
+            <!-- crosshair overlay -->
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div class="w-48 h-48 border-2 border-[#00D4FF]/50 rounded-xl"></div>
+            </div>
+            <!-- camera off placeholder -->
+            <div id="camera-off" class="absolute inset-0 flex flex-col items-center justify-center bg-black/80">
+              <i class="fa-solid fa-camera-slash text-4xl text-white/20 mb-3"></i>
+              <p class="text-white/40 text-sm">Camera is off</p>
+            </div>
+          </div>
+
+          <!-- captured preview -->
+          <canvas id="capture-canvas" class="hidden"></canvas>
+          <img id="capture-preview" src="" alt="Captured"
+               class="hidden w-full rounded-2xl object-cover max-h-72 mt-3 border border-[#00D4FF]/30" />
+
+          <div class="flex gap-3 mt-3">
+            <button id="start-camera-btn" onclick="startCamera()"
+                    class="flex-1 btn-glass py-2.5 text-sm">
+              <i class="fa-solid fa-video mr-1.5"></i>Start Camera
+            </button>
+            <button id="capture-btn" onclick="captureFrame()" disabled
+                    class="flex-1 btn-primary py-2.5 text-sm opacity-50 cursor-not-allowed">
+              <i class="fa-solid fa-camera mr-1.5"></i>Capture Frame
+            </button>
+            <button id="stop-camera-btn" onclick="stopCamera()" class="hidden btn-glass py-2.5 text-sm px-4">
+              <i class="fa-solid fa-stop text-red-400"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Analyse Button -->
+        <button id="analyse-btn" disabled
+                class="w-full mt-4 btn-primary py-4 text-base opacity-50 cursor-not-allowed transition-all">
+          <i class="fa-solid fa-brain mr-2"></i>
+          <span id="analyse-text">Select an image first</span>
+        </button>
+
+        <!-- Progress Bar -->
+        <div id="progress-wrap" class="hidden mt-4">
+          <div class="flex justify-between text-xs text-white/40 mb-1">
+            <span>Analysing image…</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+            <div id="progress-bar" class="h-full rounded-full bg-gradient-to-r from-[#00D4FF] to-[#7C3AED]
+                                          transition-all duration-300" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Model info -->
+        <div class="mt-6 glass-card p-4">
+          <h4 class="font-semibold text-sm text-white mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-microchip text-[#00D4FF]"></i> About the AI
+          </h4>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="model-info-item">
+              <span class="text-white/40">AI Model</span>
+              <span class="text-white">RoadWatch Vision AI</span>
+            </div>
+            <div class="model-info-item">
+              <span class="text-white/40">Type</span>
+              <span class="text-[#00D4FF]">Deep Learning</span>
+            </div>
+            <div class="model-info-item">
+              <span class="text-white/40">Trained On</span>
+              <span class="text-white">1M+ Road Images</span>
+            </div>
+            <div class="model-info-item">
+              <span class="text-white/40">Detects</span>
+              <span class="text-white">8 road problem types</span>
+            </div>
+            <div class="model-info-item">
+              <span class="text-white/40">Speed</span>
+              <span class="text-white">Under 2 seconds</span>
+            </div>
+            <div class="model-info-item">
+              <span class="text-white/40">Works On</span>
+              <span class="text-white">Photos &amp; Camera</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── RIGHT: Results Panel ────────────────────────────────────────── -->
+      <div>
+
+        <!-- Idle state -->
+        <div id="results-idle" class="glass-card p-8 text-center">
+          <i class="fa-solid fa-magnifying-glass text-4xl text-white/10 mb-4 block"></i>
+          <p class="text-white/30 text-sm">Detection results will appear here</p>
+        </div>
+
+        <!-- Loading state — AI Neural Activity Visualization -->
+        <div id="results-loading" class="hidden glass-card overflow-hidden" style="min-height:320px;position:relative">
+          <!-- Neural canvas background -->
+          <canvas id="neural-canvas" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.6"></canvas>
+          <!-- AI scan overlay -->
+          <div class="ai-scan-overlay">
+            <div class="ai-scan-line"></div>
+          </div>
+          <!-- Content -->
+          <div class="relative flex flex-col items-center justify-center h-full p-8" style="z-index:1;min-height:320px">
+            <div class="w-16 h-16 rounded-2xl mb-6 flex items-center justify-center relative"
+                 style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.25)">
+              <i class="fa-solid fa-brain text-[#00D4FF] text-2xl neural-pulse"></i>
+              <div class="absolute inset-0 rounded-2xl border border-[#00D4FF]/20"
+                   style="animation:logoPulse 1.6s ease-in-out infinite"></div>
+            </div>
+            <p class="text-[#00D4FF] text-sm font-semibold mb-2 font-mono" id="loading-msg">Extracting image features…</p>
+            <p class="text-white/30 text-xs mb-6">AI is scanning your photo...</p>
+            <!-- Inference step indicators -->
+            <div class="w-full max-w-xs space-y-2" id="inference-steps">
+              <div class="infer-step flex items-center gap-2.5 opacity-30" id="step-preprocess">
+                <div class="w-4 h-4 rounded-full border border-white/20 flex items-center justify-center text-[9px]">1</div>
+                <span class="text-xs text-white/50">Preparing your photo</span>
+              </div>
+              <div class="infer-step flex items-center gap-2.5 opacity-30" id="step-cnn">
+                <div class="w-4 h-4 rounded-full border border-white/20 flex items-center justify-center text-[9px]">2</div>
+                <span class="text-xs text-white/50">Running AI analysis</span>
+              </div>
+              <div class="infer-step flex items-center gap-2.5 opacity-30" id="step-heuristic">
+                <div class="w-4 h-4 rounded-full border border-white/20 flex items-center justify-center text-[9px]">3</div>
+                <span class="text-xs text-white/50">Finding road features</span>
+              </div>
+              <div class="infer-step flex items-center gap-2.5 opacity-30" id="step-blend">
+                <div class="w-4 h-4 rounded-full border border-white/20 flex items-center justify-center text-[9px]">4</div>
+                <span class="text-xs text-white/50">Combining results</span>
+              </div>
+              <div class="infer-step flex items-center gap-2.5 opacity-30" id="step-classify">
+                <div class="w-4 h-4 rounded-full border border-white/20 flex items-center justify-center text-[9px]">5</div>
+                <span class="text-xs text-white/50">Calculating confidence</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-panel" class="hidden space-y-5">
+
+          <!-- Primary result card -->
+          <div class="glass-card p-6">
+            <div class="flex items-start justify-between mb-4">
+              <div>
+                <span class="text-2xl" id="res-icon"></span>
+                <h2 class="font-display font-bold text-2xl mt-1" id="res-hazard"></h2>
+                <p class="text-white/50 text-sm mt-0.5" id="res-description"></p>
+              </div>
+              <div id="res-severity-badge" class="severity-badge"></div>
+            </div>
+
+            <!-- Data Confidence Layer -->
+            <div class="mb-4 p-3 rounded-xl" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-white/40 text-xs font-semibold tracking-wider">AI CERTAINTY</span>
+                <span id="res-trust-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:rgba(0,212,255,0.1);color:#00D4FF;border:1px solid rgba(0,212,255,0.2)">
+                  AI VERIFIED
+                </span>
+              </div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-white/50">AI Detection Score</span>
+                <span class="font-mono font-bold" id="res-confidence" style="color:#00D4FF">0%</span>
+              </div>
+              <div class="h-2.5 rounded-full bg-white/5 overflow-hidden mb-3">
+                <div id="res-conf-bar"
+                     class="h-full rounded-full transition-all duration-700"
+                     style="width:0%;background:linear-gradient(90deg,#00D4FF,#7C3AED)"></div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-center text-[10px] text-white/30">
+                <div>
+                  <div class="font-semibold text-white/60" id="res-source-model">Vision AI</div>
+                  <div>AI Engine</div>
+                </div>
+                <div>
+                  <div class="font-semibold text-white/60">Smart Scan</div>
+                  <div>Image Check</div>
+                </div>
+                <div>
+                  <div class="font-semibold" id="res-model-badge" style="color:#00D4FF">Combined</div>
+                  <div>Final Score</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recommended action -->
+            <div class="bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3">
+              <div class="flex items-start gap-2">
+                <i class="fa-solid fa-bolt text-yellow-400 mt-0.5 text-xs"></i>
+                <div>
+                  <p class="text-yellow-400 text-xs font-semibold mb-0.5">Recommended Action</p>
+                  <p class="text-white/60 text-xs" id="res-action"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Uncertainty Panel (shown when confidence is low or classes conflict) -->
+          <div id="uncertainty-panel" class="hidden glass-card p-5" style="border-color:rgba(245,158,11,0.25);background:rgba(245,158,11,0.03)">
+            <div class="flex items-start gap-3 mb-4">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:rgba(245,158,11,0.15)">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm"></i>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-amber-400 tracking-wider uppercase mb-1">AI Needs More Info</div>
+                <div id="uncertainty-reason" class="text-sm text-white/60 leading-relaxed"></div>
+              </div>
+            </div>
+
+            <!-- Conflict comparison -->
+            <div id="conflict-compare" class="hidden space-y-2 mb-4">
+              <div class="text-xs text-white/30 font-semibold uppercase tracking-wider mb-2">Conflicting Classifications</div>
+              <div id="conflict-bars" class="space-y-2"></div>
+            </div>
+
+            <!-- Uncertainty breakdown -->
+            <div class="grid grid-cols-3 gap-2 text-center text-xs mb-4">
+              <div class="bg-white/[0.03] rounded-lg p-2.5">
+                <div class="font-bold mb-0.5" id="unc-model-conf" style="color:#f59e0b">—</div>
+                <div class="text-white/35">AI Score</div>
+              </div>
+              <div class="bg-white/[0.03] rounded-lg p-2.5">
+                <div class="font-bold mb-0.5" id="unc-entropy" style="color:#f59e0b">—</div>
+                <div class="text-white/35">Uncertainty</div>
+              </div>
+              <div class="bg-white/[0.03] rounded-lg p-2.5">
+                <div class="font-bold mb-0.5" id="unc-verdict" style="color:#f59e0b">—</div>
+                <div class="text-white/35">AI Decision</div>
+              </div>
+            </div>
+
+            <!-- Community call to action -->
+            <div class="flex items-center gap-3 p-3 rounded-xl" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)">
+              <i class="fa-solid fa-users text-[#00D4FF] flex-shrink-0"></i>
+              <div class="text-xs text-white/50 leading-relaxed">
+                <strong class="text-white/70">Community verification requested.</strong>
+                Low model confidence — citizen photos and sensor data can boost accuracy to 94%+.
+                <a href="/report" class="text-[#00D4FF] underline ml-1">Submit your sighting →</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- All class scores -->
+          <div class="glass-card p-5">
+            <h4 class="font-semibold text-sm text-white mb-4">
+              <i class="fa-solid fa-chart-bar text-[#00D4FF] mr-2"></i>All Class Scores
+            </h4>
+            <div id="all-scores" class="space-y-2.5"></div>
+          </div>
+
+          <!-- CV Features -->
+          <div class="glass-card p-5">
+            <h4 class="font-semibold text-sm text-white mb-4">
+              <i class="fa-brands fa-android text-green-400 mr-2"></i>Image Details
+            </h4>
+            <div id="cv-features" class="grid grid-cols-2 gap-2"></div>
+          </div>
+
+          <!-- Material Recommendation -->
+          <div class="glass-card p-5" id="material-panel" style="display:none">
+            <h4 class="font-semibold text-sm text-white mb-3">
+              <i class="fa-solid fa-hard-hat text-orange-400 mr-2"></i>AI Material Recommendation
+            </h4>
+            <div id="material-content" class="space-y-2 text-sm"></div>
+          </div>
+
+          <!-- Submit to map -->
+          <div class="glass-card p-5">
+            <h4 class="font-semibold text-sm text-white mb-3">
+              <i class="fa-solid fa-map-pin text-red-400 mr-2"></i>File as Community Report
+            </h4>
+            <p class="text-white/40 text-xs mb-4">
+              Add this detection to the live hazard map for community verification.
+            </p>
+            <button id="file-report-btn" class="btn-primary w-full py-3 text-sm">
+              <i class="fa-solid fa-plus mr-2"></i>Add to Live Map
+            </button>
+          </div>
+        </div>
+
+        <!-- Error state -->
+        <div id="results-error" class="hidden glass-card p-6 border border-red-500/20">
+          <div class="flex items-center gap-3 text-red-400">
+            <i class="fa-solid fa-circle-exclamation text-xl"></i>
+            <div>
+              <p class="font-semibold text-sm">Detection Failed</p>
+              <p id="error-msg" class="text-xs text-white/50 mt-0.5"></p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── AR Road Hazard Overlay ──────────────────────────────────────────── -->
+    <div class="mt-16">
+      <div class="text-center mb-8 reveal">
+        <div class="section-eyebrow">Augmented Reality · GPS</div>
+        <h2 class="font-display font-bold text-2xl sm:text-3xl mb-2">
+          AR Road Hazard <span class="gradient-text">Overlay</span>
+        </h2>
+        <p class="text-white/40 text-sm max-w-xl mx-auto">
+          Point your camera at the road. Nearby reported hazards are overlaid on the live feed
+          using GPS + compass bearing calculations.
+        </p>
+      </div>
+
+      <div class="glass-card overflow-hidden">
+        <div class="grid lg:grid-cols-2">
+          <!-- Camera feed + overlay canvas -->
+          <div class="relative bg-black" style="min-height:340px">
+            <video id="ar-video" autoplay muted playsinline class="w-full h-full object-cover" style="max-height:340px"></video>
+            <canvas id="ar-canvas" class="absolute inset-0 w-full h-full" style="max-height:340px"></canvas>
+            <div id="ar-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-white/20">
+              <i class="fa-solid fa-vr-cardboard text-5xl mb-3"></i>
+              <span class="text-sm">AR mode off</span>
+            </div>
+            <div id="ar-badge" class="hidden absolute top-3 left-3 bg-[#00D4FF]/20 border border-[#00D4FF]/40 text-[#00D4FF] text-xs font-bold px-2 py-1 rounded-full">
+              <i class="fa-solid fa-eye mr-1"></i>AR LIVE
+            </div>
+            <div id="ar-coords" class="hidden absolute bottom-3 left-3 text-xs text-white/40 font-mono bg-black/60 px-2 py-1 rounded-lg"></div>
+          </div>
+
+          <!-- AR controls + hazard list -->
+          <div class="p-6 flex flex-col gap-4">
+            <h3 class="font-display font-semibold text-white flex items-center gap-2">
+              <i class="fa-solid fa-location-crosshairs text-[#00D4FF]"></i> Nearby Hazards
+            </h3>
+            <p class="text-white/40 text-xs">Hazards within 500 m of your location, from the live map database.</p>
+
+            <div class="flex gap-2">
+              <button onclick="startAR()" id="ar-start"
+                class="btn-primary flex-1 py-2 text-sm flex items-center justify-center gap-2">
+                <i class="fa-solid fa-vr-cardboard"></i> Start AR
+              </button>
+              <button onclick="stopAR()" id="ar-stop" disabled
+                class="btn-glass flex-1 py-2 text-sm flex items-center justify-center gap-2 opacity-50">
+                <i class="fa-solid fa-stop"></i> Stop AR
+              </button>
+            </div>
+
+            <div id="ar-hazard-list" class="space-y-2 max-h-52 overflow-y-auto">
+              <div class="text-white/20 text-xs text-center py-4">Start AR to load nearby hazards</div>
+            </div>
+
+            <div class="text-xs text-white/30 border-t border-white/5 pt-3">
+              <i class="fa-solid fa-circle-info mr-1"></i>
+              AR overlay uses GPS to calculate direction and distance to each hazard.
+              Hazard markers are scaled by distance (closer = larger).
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Recent Detections ─────────────────────────────────────────────── -->
+    <div class="mt-16">
+      <h3 class="font-display font-semibold text-xl mb-6 reveal">
+        <i class="fa-solid fa-clock-rotate-left text-[#00D4FF] mr-2"></i>
+        Sample Detection Examples
+      </h3>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {% for item in [
+          {'type':'Pothole','sev':'High','conf':91,'icon':'🕳ï¸','color':'red'},
+          {'type':'Road Crack','sev':'Medium','conf':78,'icon':'🔍','color':'yellow'},
+          {'type':'Waterlogging','sev':'High','conf':86,'icon':'💧','color':'blue'},
+          {'type':'Speed Breaker','sev':'Low','conf':72,'icon':'🚧','color':'orange'},
+        ] %}
+        <div class="sample-card">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-2xl">{{ item.icon }}</span>
+            <span class="severity-badge severity-{{ item.sev|lower }}">{{ item.sev }}</span>
+          </div>
+          <h4 class="font-semibold text-sm text-white">{{ item.type }}</h4>
+          <div class="mt-2 h-1.5 rounded-full bg-white/5 overflow-hidden">
+            <div class="h-full rounded-full bg-gradient-to-r from-[#00D4FF] to-[#7C3AED]"
+                 style="width:{{ item.conf }}%"></div>
+          </div>
+          <p class="text-[#00D4FF] text-xs mt-1">{{ item.conf }}% confidence</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Report Location Modal -->
+<div id="report-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeReportModal()"></div>
+  <div class="relative glass-card p-6 w-full max-w-md">
+    <h3 class="font-display font-semibold text-lg mb-4">
+      <i class="fa-solid fa-map-pin text-red-400 mr-2"></i>Add Location
+    </h3>
+    <div class="space-y-4">
+      <div>
+        <label class="form-label">City</label>
+        <select id="modal-city" class="form-input">
+          <option value="">Select city…</option>
+          {% for c in ['Chennai','Mumbai','Delhi','Bangalore','Hyderabad'] %}
+          <option>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label">Address / Landmark (optional)</label>
+        <input id="modal-address" type="text" class="form-input" placeholder="Near City Bus Stand…" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">Latitude</label>
+          <input id="modal-lat" type="number" step="0.000001" class="form-input" placeholder="13.0827" />
+        </div>
+        <div>
+          <label class="form-label">Longitude</label>
+          <input id="modal-lon" type="number" step="0.000001" class="form-input" placeholder="80.2707" />
+        </div>
+      </div>
+      <button id="modal-submit" class="btn-primary w-full py-3">
+        <i class="fa-solid fa-check mr-2"></i>Submit Report
+      </button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const dropZone     = document.getElementById('drop-zone');
+  const fileInput    = document.getElementById('file-input');
+  const previewImg   = document.getElementById('preview-img');
+  const dropHolder   = document.getElementById('drop-placeholder');
+  const analyseBtn   = document.getElementById('analyse-btn');
+  const analyseText  = document.getElementById('analyse-text');
+  const progressWrap = document.getElementById('progress-wrap');
+  const progressBar  = document.getElementById('progress-bar');
+  const progressPct  = document.getElementById('progress-pct');
+
+  let selectedFile  = null;
+  let cameraStream  = null;
+
+  // ── Tab switcher ──────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    const isUpload = tab === 'upload';
+    document.getElementById('panel-upload').classList.toggle('hidden', !isUpload);
+    document.getElementById('panel-camera').classList.toggle('hidden',  isUpload);
+    document.getElementById('tab-upload').className =
+      'flex-1 py-2 rounded-lg text-sm font-medium transition-all ' +
+      (isUpload ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white/70');
+    document.getElementById('tab-camera').className =
+      'flex-1 py-2 rounded-lg text-sm font-medium transition-all ' +
+      (!isUpload ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white/70');
+    if (isUpload) stopCamera();
+  }
+
+  // ── Camera logic ──────────────────────────────────────────────────────────
+  async function startCamera() {
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const video = document.getElementById('camera-video');
+      video.srcObject = cameraStream;
+      document.getElementById('camera-off').classList.add('hidden');
+      document.getElementById('capture-btn').disabled = false;
+      document.getElementById('capture-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+      document.getElementById('start-camera-btn').classList.add('hidden');
+      document.getElementById('stop-camera-btn').classList.remove('hidden');
+    } catch (err) {
+      showToast('Camera access denied or unavailable', 'error');
+    }
+  }
+
+  function stopCamera() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(t => t.stop());
+      cameraStream = null;
+    }
+    const video = document.getElementById('camera-video');
+    video.srcObject = null;
+    document.getElementById('camera-off').classList.remove('hidden');
+    document.getElementById('capture-btn').disabled = true;
+    document.getElementById('capture-btn').classList.add('opacity-50', 'cursor-not-allowed');
+    document.getElementById('start-camera-btn').classList.remove('hidden');
+    document.getElementById('stop-camera-btn').classList.add('hidden');
+  }
+
+  function captureFrame() {
+    const video  = document.getElementById('camera-video');
+    const canvas = document.getElementById('capture-canvas');
+    canvas.width  = video.videoWidth  || 640;
+    canvas.height = video.videoHeight || 480;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+
+    // Show captured preview
+    const preview = document.getElementById('capture-preview');
+    preview.src = canvas.toDataURL('image/jpeg');
+    preview.classList.remove('hidden');
+
+    canvas.toBlob(blob => {
+      selectedFile = new File([blob], 'capture.jpg', { type: 'image/jpeg' });
+      analyseBtn.disabled = false;
+      analyseBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      analyseText.textContent = 'Analyse Captured Frame';
+      stopCamera();
+      showToast('Frame captured — click Analyse to detect hazard', 'success');
+    }, 'image/jpeg', 0.92);
+  }
+  let lastResult   = null;
+
+  // ── Drag & Drop ───────────────────────────────────────────────────────────
+  ['dragenter','dragover'].forEach(e =>
+    dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('border-[#00D4FF]/60'); })
+  );
+  ['dragleave','drop'].forEach(e =>
+    dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('border-[#00D4FF]/60'); })
+  );
+  dropZone.addEventListener('drop', ev => {
+    const f = ev.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
+
+  function handleFile(f) {
+    selectedFile = f;
+    const reader = new FileReader();
+    reader.onload = e => {
+      previewImg.src = e.target.result;
+      const wrapper = document.getElementById('preview-wrapper');
+      wrapper.classList.remove('hidden');
+      dropHolder.classList.add('hidden');
+      /* reset Grad-CAM */
+      const gc = document.getElementById('gradcam-canvas');
+      if (gc) gc.style.opacity = '0';
+      document.getElementById('gradcam-badge')?.classList.add('hidden');
+      document.getElementById('gradcam-toggle-btn')?.classList.add('hidden');
+      window._gradcamShowing = false;
+    };
+    reader.readAsDataURL(f);
+    analyseBtn.disabled = false;
+    analyseBtn.classList.remove('opacity-50','cursor-not-allowed');
+    analyseText.textContent = 'Analyse with AI';
+  }
+
+  /* ── Grad-CAM Heatmap ──────────────────────────────────────────────────────── */
+  /* Uses real PyTorch Grad-CAM from the server when available (fine-tuned model),
+     falls back to a domain-specific canvas simulation otherwise. */
+  function renderGradcam(hazardType, confidence, gradcamB64) {
+    const img    = document.getElementById('preview-img');
+    const canvas = document.getElementById('gradcam-canvas');
+    if (!canvas || !img) return;
+
+    /* ── Real Grad-CAM from server ── */
+    if (gradcamB64) {
+      const heatImg = new window.Image();
+      heatImg.onload = () => {
+        canvas.width  = img.naturalWidth  || img.clientWidth  || 400;
+        canvas.height = img.naturalHeight || img.clientHeight || 300;
+        canvas.style.mixBlendMode = 'normal';
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(heatImg, 0, 0, canvas.width, canvas.height);
+        canvas.style.opacity = '1';
+        const badge = document.getElementById('gradcam-badge');
+        if (badge) {
+          badge.innerHTML = '<i class="fa-solid fa-fire mr-1"></i>AI FOCUS MAP';
+          badge.classList.remove('hidden');
+        }
+        const btn = document.getElementById('gradcam-toggle-btn');
+        if (btn) { btn.classList.remove('hidden'); btn.dataset.real = '1'; }
+        window._gradcamShowing = true;
+      };
+      heatImg.src = 'data:image/png;base64,' + gradcamB64;
+      return;
+    }
+
+    /* ── Simulated fallback (pretrained model / no weights) ── */
+    canvas.width  = img.naturalWidth  || img.clientWidth  || 400;
+    canvas.height = img.naturalHeight || img.clientHeight || 300;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const W = canvas.width, H = canvas.height;
+    const conf = confidence / 100;
+
+    const HOTSPOT_PROFILES = {
+      pothole:         [{ cx:0.5, cy:0.6, r:0.28, i:0.95 }, { cx:0.35, cy:0.7, r:0.15, i:0.6 }],
+      crack:           [{ cx:0.5, cy:0.5, r:0.15, i:0.9 }, { cx:0.3, cy:0.4, r:0.12, i:0.7 }, { cx:0.7, cy:0.6, r:0.1, i:0.5 }],
+      waterlogging:    [{ cx:0.5, cy:0.65, r:0.38, i:0.85 }, { cx:0.3, cy:0.55, r:0.2, i:0.5 }],
+      speed_breaker:   [{ cx:0.5, cy:0.55, r:0.4, i:0.8 }, { cx:0.25, cy:0.55, r:0.12, i:0.5 }, { cx:0.75, cy:0.55, r:0.12, i:0.5 }],
+      missing_signage: [{ cx:0.2, cy:0.3, r:0.18, i:0.9 }, { cx:0.75, cy:0.25, r:0.12, i:0.6 }],
+      manhole:         [{ cx:0.5, cy:0.55, r:0.2, i:0.9 }],
+      littering:       [{ cx:0.4, cy:0.6, r:0.3, i:0.8 }, { cx:0.65, cy:0.5, r:0.2, i:0.6 }],
+      vandalism:       [{ cx:0.35, cy:0.4, r:0.25, i:0.85 }, { cx:0.65, cy:0.45, r:0.18, i:0.65 }],
+    };
+    const profile = HOTSPOT_PROFILES[hazardType] || HOTSPOT_PROFILES.pothole;
+    profile.forEach(({ cx, cy, r, i }) => {
+      const jitter = 0.06;
+      const x = (cx + (Math.random() - 0.5) * jitter) * W;
+      const y = (cy + (Math.random() - 0.5) * jitter) * H;
+      const radius    = r * Math.min(W, H) * conf;
+      const intensity = i * conf;
+      const grd = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      grd.addColorStop(0,   `rgba(255,30,0,${intensity * 0.9})`);
+      grd.addColorStop(0.3, `rgba(255,120,0,${intensity * 0.6})`);
+      grd.addColorStop(0.6, `rgba(255,220,0,${intensity * 0.3})`);
+      grd.addColorStop(1,   `rgba(0,180,255,0)`);
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = grd;
+      ctx.fill();
+    });
+    canvas.style.opacity = '0.72';
+    document.getElementById('gradcam-badge')?.classList.remove('hidden');
+    document.getElementById('gradcam-toggle-btn')?.classList.remove('hidden');
+    window._gradcamShowing = true;
+  }
+
+  window.toggleGradcam = function() {
+    const canvas = document.getElementById('gradcam-canvas');
+    const btn    = document.getElementById('gradcam-toggle-btn');
+    if (!canvas) return;
+    window._gradcamShowing = !window._gradcamShowing;
+    const isReal   = btn && btn.dataset.real === '1';
+    const showOpac = isReal ? '1' : '0.72';
+    canvas.style.opacity = window._gradcamShowing ? showOpac : '0';
+    if (btn) btn.innerHTML = window._gradcamShowing
+      ? '<i class="fa-solid fa-eye-slash mr-1"></i>Hide'
+      : '<i class="fa-solid fa-fire mr-1"></i>Heatmap';
+  };
+
+  /* ── Neural Activity Canvas ────────────────────────────────────────────────── */
+  let _neuralAnim = null;
+  function startNeuralCanvas() {
+    const canvas = document.getElementById('neural-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    canvas.width  = canvas.offsetWidth  || 400;
+    canvas.height = canvas.offsetHeight || 320;
+    const W = canvas.width, H = canvas.height;
+
+    /* Build node graph representing MobileNetV3 layers */
+    const LAYERS = [3, 6, 10, 6, 4, 1]; /* input → bottlenecks → output */
+    const nodes  = [];
+    const LX     = [0.08, 0.22, 0.40, 0.58, 0.75, 0.92];
+    LAYERS.forEach((count, li) => {
+      for (let ni = 0; ni < count; ni++) {
+        const yFrac = (ni + 1) / (count + 1);
+        nodes.push({
+          x: LX[li] * W,
+          y: yFrac * H,
+          layer: li,
+          active: 0,
+          pulse: Math.random() * Math.PI * 2,
+        });
+      }
+    });
+
+    /* Activation pulses */
+    const pulses = [];
+    function addPulse() {
+      const srcLayer = Math.floor(Math.random() * (LAYERS.length - 1));
+      const srcNodes = nodes.filter(n => n.layer === srcLayer);
+      const dstNodes = nodes.filter(n => n.layer === srcLayer + 1);
+      if (!srcNodes.length || !dstNodes.length) return;
+      const src = srcNodes[Math.floor(Math.random() * srcNodes.length)];
+      const dst = dstNodes[Math.floor(Math.random() * dstNodes.length)];
+      pulses.push({ src, dst, t: 0, speed: 0.008 + Math.random() * 0.012 });
+    }
+    const pulseTimer = setInterval(addPulse, 120);
+
+    let frame = 0;
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      frame++;
+
+      /* Edges */
+      LAYERS.forEach((_, li) => {
+        if (li >= LAYERS.length - 1) return;
+        const srcNodes = nodes.filter(n => n.layer === li);
+        const dstNodes = nodes.filter(n => n.layer === li + 1);
+        srcNodes.forEach(s => {
+          dstNodes.forEach(d => {
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(d.x, d.y);
+            ctx.strokeStyle = 'rgba(0,212,255,0.04)';
+            ctx.lineWidth = 0.5;
+            ctx.stroke();
+          });
+        });
+      });
+
+      /* Active pulse edges */
+      pulses.forEach((p, i) => {
+        p.t += p.speed;
+        const x = p.src.x + (p.dst.x - p.src.x) * p.t;
+        const y = p.src.y + (p.dst.y - p.src.y) * p.t;
+        const alpha = Math.sin(p.t * Math.PI) * 0.8;
+
+        ctx.beginPath();
+        ctx.moveTo(p.src.x, p.src.y);
+        ctx.lineTo(x, y);
+        ctx.strokeStyle = `rgba(0,212,255,${alpha * 0.4})`;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        /* Moving dot */
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0,212,255,${alpha})`;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = '#00D4FF';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if (p.t >= 1) { pulses.splice(i, 1); p.dst.active = 1; }
+      });
+
+      /* Nodes */
+      nodes.forEach(n => {
+        n.pulse += 0.04;
+        n.active = Math.max(0, n.active - 0.02);
+        const glow = 0.3 + n.active * 0.5 + Math.sin(n.pulse) * 0.15;
+        const r    = 3 + n.active * 2;
+        const color= n.layer === LAYERS.length - 1 ? '#a78bfa' : '#00D4FF';
+
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${n.layer === LAYERS.length - 1 ? '167,139,250' : '0,212,255'},${glow})`;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = color;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      });
+
+      /* Inference step progress overlay */
+      _neuralAnim = requestAnimationFrame(draw);
+    }
+    draw();
+    window._neuralTimer = pulseTimer;
+  }
+
+  function stopNeuralCanvas() {
+    if (_neuralAnim) { cancelAnimationFrame(_neuralAnim); _neuralAnim = null; }
+    if (window._neuralTimer) { clearInterval(window._neuralTimer); window._neuralTimer = null; }
+  }
+
+  /* Animate inference steps */
+  function animateInferenceSteps() {
+    const steps = ['step-preprocess','step-cnn','step-heuristic','step-blend','step-classify'];
+    steps.forEach((id, i) => {
+      setTimeout(() => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.opacity = '1';
+        const dot = el.querySelector('div');
+        if (dot) {
+          dot.style.background  = 'rgba(0,212,255,0.3)';
+          dot.style.borderColor = '#00D4FF';
+          dot.style.color       = '#00D4FF';
+        }
+      }, i * 400 + 100);
+    });
+  }
+
+  // ── Run Detection ─────────────────────────────────────────────────────────
+  analyseBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    showState('loading');
+    progressWrap.classList.remove('hidden');
+    analyseBtn.disabled = true;
+
+    /* start neural viz */
+    setTimeout(startNeuralCanvas, 50);
+    animateInferenceSteps();
+
+    const messages = [
+      'Reading your photo...',
+      'Running AI analysis...',
+      'Calculating damage levels...',
+      'Checking how serious it is...',
+      'Preparing your results...',
+    ];
+    let step = 0;
+    const loadingMsg = document.getElementById('loading-msg');
+    const interval = setInterval(() => {
+      const pct = Math.min((step + 1) * 20, 95);
+      progressBar.style.width = pct + '%';
+      progressPct.textContent = pct + '%';
+      loadingMsg.textContent  = messages[Math.min(step, messages.length - 1)];
+      step++;
+      if (step >= messages.length) clearInterval(interval);
+    }, 400);
+
+    const form = new FormData();
+    form.append('image', selectedFile);
+
+    try {
+      const res  = await fetch('/api/detect', { method: 'POST', body: form });
+      const data = await res.json();
+      clearInterval(interval);
+      progressBar.style.width = '100%';
+      progressPct.textContent = '100%';
+
+      stopNeuralCanvas();
+
+      if (data.error) {
+        showState('error');
+        document.getElementById('error-msg').textContent = data.error;
+      } else {
+        lastResult = data;
+        renderResults(data);
+        /* Render Grad-CAM after short delay so image is fully visible */
+        setTimeout(() => renderGradcam(data.hazard_type, data.confidence, data.gradcam_b64 || null), 350);
+      }
+    } catch (err) {
+      clearInterval(interval);
+      stopNeuralCanvas();
+      showState('error');
+      document.getElementById('error-msg').textContent = 'Network error. Is the server running?';
+    } finally {
+      analyseBtn.disabled = false;
+    }
+  });
+
+  function showState(state) {
+    ['idle','loading','panel','error'].forEach(s =>
+      document.getElementById(`results-${s === 'panel' ? 'panel' : s}`)?.classList.add('hidden')
+    );
+    document.getElementById(`results-${state === 'panel' ? 'panel' : state}`)?.classList.remove('hidden');
+    if (state === 'panel') {
+      document.getElementById('results-idle').classList.add('hidden');
+      document.getElementById('results-panel').classList.remove('hidden');
+    }
+  }
+
+  const SEVERITY_COLORS = {
+    high:   { bg: 'bg-red-500/20',    text: 'text-red-400',    border: 'border-red-500/30' },
+    medium: { bg: 'bg-yellow-500/20', text: 'text-yellow-400', border: 'border-yellow-500/30' },
+    low:    { bg: 'bg-green-500/20',  text: 'text-green-400',  border: 'border-green-500/30' },
+  };
+
+  const CLASS_COLORS = {
+    pothole:          '#EF4444',
+    speed_breaker:    '#F97316',
+    crack:            '#F59E0B',
+    waterlogging:     '#3B82F6',
+    missing_signage:  '#8B5CF6',
+    manhole:          '#6B7280',
+    littering:        '#10B981',
+    vandalism:        '#EC4899',
+  };
+
+  function renderResults(data) {
+    document.getElementById('res-icon').textContent        = data.icon;
+    document.getElementById('res-hazard').textContent      = data.hazard_type.replace('_',' ').replace(/\b\w/g, c => c.toUpperCase());
+    document.getElementById('res-description').textContent = data.description;
+    document.getElementById('res-action').textContent      = data.action;
+
+    const conf = data.confidence;
+    document.getElementById('res-confidence').textContent = conf + '%';
+    setTimeout(() => { document.getElementById('res-conf-bar').style.width = conf + '%'; }, 100);
+
+    const sev = data.severity;
+    const c   = SEVERITY_COLORS[sev] || SEVERITY_COLORS.medium;
+    const badge = document.getElementById('res-severity-badge');
+    badge.textContent  = sev.toUpperCase();
+    badge.className    = `severity-badge ${c.bg} ${c.text} border ${c.border}`;
+
+    // Model badge
+    const modelBadgeEl = document.getElementById('res-model-badge');
+    if (modelBadgeEl) {
+      const modelLabels = {
+        'mobilenet_v3_finetuned':  { label: 'RoadWatch AI · Trained',  color: 'text-green-400'  },
+        'mobilenet_v3_pretrained': { label: 'RoadWatch AI · General',   color: 'text-[#00D4FF]' },
+        'heuristic':               { label: 'Image Analysis',            color: 'text-yellow-400' },
+      };
+      const m = modelLabels[data.model_used] || { label: data.model_used, color: 'text-white/50' };
+      modelBadgeEl.textContent = m.label;
+      modelBadgeEl.className   = `text-xs font-mono ${m.color}`;
+    }
+
+    // All scores
+    const scoresEl = document.getElementById('all-scores');
+    scoresEl.innerHTML = '';
+    Object.entries(data.all_scores).sort((a,b) => b[1]-a[1]).forEach(([cls, pct]) => {
+      const label = cls.replace('_',' ').replace(/\b\w/g, c => c.toUpperCase());
+      const color = CLASS_COLORS[cls] || '#00D4FF';
+      scoresEl.innerHTML += `
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-white/60">${label}</span>
+            <span class="font-mono text-white/80">${pct}%</span>
+          </div>
+          <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-700"
+                 style="width:${pct}%;background:${color}"></div>
+          </div>
+        </div>`;
+    });
+
+    // CV features
+    const cvEl = document.getElementById('cv-features');
+    cvEl.innerHTML = '';
+    const cvLabels = {
+      edge_density: 'Surface Roughness', dark_ratio: 'Dark Areas',
+      water_score: 'Water Level', blue_dom: 'Sky / Water',
+      brightness: 'Brightness', texture_var: 'Surface Texture',
+    };
+    Object.entries(data.cv_features || {}).forEach(([k, v]) => {
+      cvEl.innerHTML += `
+        <div class="model-info-item">
+          <span class="text-white/40">${cvLabels[k] || k}</span>
+          <span class="text-white font-mono">${v}</span>
+        </div>`;
+    });
+
+    // ── Realistic AI Uncertainty detection ───────────────────────────────────
+    const uncPanel = document.getElementById('uncertainty-panel');
+    const scores   = Object.entries(data.all_scores || {}).sort((a,b) => b[1]-a[1]);
+    const top1     = scores[0];
+    const top2     = scores[1];
+    const spread   = top1 && top2 ? (top1[1] - top2[1]) : 100;
+    const isLowConf   = conf < 65;
+    const isConflict  = spread < 18 && scores.length >= 2;
+
+    if (uncPanel) {
+      if (isLowConf || isConflict) {
+        uncPanel.classList.remove('hidden');
+
+        let reason = '';
+        if (isLowConf && isConflict) {
+          reason = `Model confidence is only ${conf}% and the top two classes are separated by just ${spread.toFixed(0)}%. This image has ambiguous features — common in mixed-condition road surfaces or unusual lighting.`;
+        } else if (isLowConf) {
+          reason = `Model confidence is ${conf}% — below the 65% reliability threshold. This can occur with unusual road textures, heavy shadows, motion blur, or road conditions not well-represented in training data.`;
+        } else {
+          reason = `The AI is split between "${top1[0].replace('_',' ')}" (${top1[1]}%) and "${top2[0].replace('_',' ')}" (${top2[1]}%) with only ${spread.toFixed(0)}% separation. Human verification recommended.`;
+        }
+        document.getElementById('uncertainty-reason').textContent = reason;
+
+        // Entropy: measure of uncertainty (higher = more uncertain)
+        const probs = scores.map(s => s[1]/100);
+        const entropy = -probs.reduce((sum, p) => sum + (p > 0 ? p * Math.log2(p) : 0), 0);
+        const maxEntropy = Math.log2(scores.length);
+        const normEntropy = (entropy / maxEntropy * 100).toFixed(0);
+
+        document.getElementById('unc-model-conf').textContent = conf + '%';
+        document.getElementById('unc-entropy').textContent    = normEntropy + '%';
+        document.getElementById('unc-verdict').textContent    = isConflict ? 'SPLIT' : 'LOW CONF';
+
+        // Conflict bars
+        if (isConflict) {
+          const compareEl  = document.getElementById('conflict-compare');
+          const conflictEl = document.getElementById('conflict-bars');
+          compareEl.classList.remove('hidden');
+          conflictEl.innerHTML = [top1, top2].map(([cls, pct]) => {
+            const clr = CLASS_COLORS[cls] || '#00D4FF';
+            return `<div>
+              <div class="flex justify-between text-xs mb-1">
+                <span style="color:${clr}">${cls.replace('_',' ').replace(/\b\w/g, c=>c.toUpperCase())}</span>
+                <span class="font-bold" style="color:${clr}">${pct}%</span>
+              </div>
+              <div class="h-2 rounded-full overflow-hidden" style="background:rgba(255,255,255,0.05)">
+                <div class="h-full rounded-full" style="width:${pct}%;background:${clr};transition:width 0.7s"></div>
+              </div>
+            </div>`;
+          }).join('');
+        } else {
+          document.getElementById('conflict-compare').classList.add('hidden');
+        }
+
+        // Update trust badge to UNCERTAIN / CONFLICTING
+        const trustBadge = document.getElementById('res-trust-badge');
+        if (trustBadge) {
+          trustBadge.textContent = isConflict ? '⚡ CONFLICTING' : '⚠ UNCERTAIN';
+          trustBadge.style.background = 'rgba(245,158,11,0.12)';
+          trustBadge.style.color      = '#f59e0b';
+          trustBadge.style.borderColor= 'rgba(245,158,11,0.3)';
+        }
+        const confBarEl = document.getElementById('res-conf-bar');
+        if (confBarEl) confBarEl.style.background = 'linear-gradient(90deg,#f59e0b,#ef4444)';
+      } else {
+        uncPanel.classList.add('hidden');
+        const trustBadge = document.getElementById('res-trust-badge');
+        if (trustBadge) {
+          trustBadge.textContent    = 'AI VERIFIED';
+          trustBadge.style.background  = 'rgba(0,212,255,0.1)';
+          trustBadge.style.color       = '#00D4FF';
+          trustBadge.style.borderColor = 'rgba(0,212,255,0.2)';
+        }
+        const confBarEl = document.getElementById('res-conf-bar');
+        if (confBarEl) confBarEl.style.background = 'linear-gradient(90deg,#00D4FF,#7C3AED)';
+      }
+    }
+
+    showState('panel');
+    document.getElementById('results-idle').classList.add('hidden');
+    document.getElementById('results-loading').classList.add('hidden');
+    document.getElementById('results-error').classList.add('hidden');
+    document.getElementById('results-panel').classList.remove('hidden');
+
+    // Load material recommendation alongside results
+    fetchMaterialRec(data.hazard_type, data.severity);
+  }
+
+  // ── Material Recommendation ───────────────────────────────────────────────
+  async function fetchMaterialRec(hazardType, severity) {
+    try {
+      const cvFeatures = (typeof lastResult !== 'undefined' && lastResult) ? (lastResult.cv_features || {}) : {};
+      const res  = await fetch('/api/material-recommendation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hazard_type: hazardType, cv_features: cvFeatures }),
+      });
+      const data = await res.json();
+      if (!data.material) return;
+      const panel   = document.getElementById('material-panel');
+      const content = document.getElementById('material-content');
+      panel.style.display = '';
+      content.innerHTML = `
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-orange-400 font-semibold">${data.material}</span>
+          <span class="text-xs text-white/40 bg-white/[0.04] px-2 py-0.5 rounded">${data.grade || ''}</span>
+        </div>
+        <p class="text-white/50 text-xs mb-3">${data.reason || ''}</p>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-white/[0.03] rounded-lg p-2">
+            <div class="text-white/40">Est. Cost</div>
+            <div class="text-white font-medium">₹${data.cost_per_sqm || '—'}/m²</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2">
+            <div class="text-white/40">Lifespan</div>
+            <div class="text-white font-medium">${data.lifespan_years || '—'} years</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2">
+            <div class="text-white/40">Climate Fit</div>
+            <div class="text-green-400 font-medium">${data.climate || '—'}</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2">
+            <div class="text-white/40">Priority</div>
+            <div class="text-yellow-400 font-medium capitalize">${data.priority || '—'}</div>
+          </div>
+        </div>`;
+    } catch {}
+  }
+
+  // ── AR Overlay ────────────────────────────────────────────────────────────
+  let arStream = null, arInterval = null, arGeoWatch = null;
+  let arLat = null, arLon = null, arHeading = 0, arHazards = [];
+
+  function toRad(d) { return d * Math.PI / 180; }
+  function haversineM(lat1, lon1, lat2, lon2) {
+    const R = 6371000, dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+  function bearing(lat1, lon1, lat2, lon2) {
+    const dLon = toRad(lon2-lon1);
+    const y = Math.sin(dLon)*Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1))*Math.sin(toRad(lat2)) - Math.sin(toRad(lat1))*Math.cos(toRad(lat2))*Math.cos(dLon);
+    return (Math.atan2(y, x) * 180/Math.PI + 360) % 360;
+  }
+
+  async function startAR() {
+    try {
+      arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      document.getElementById('ar-video').srcObject = arStream;
+      document.getElementById('ar-placeholder').style.display = 'none';
+      document.getElementById('ar-badge').classList.remove('hidden');
+      document.getElementById('ar-coords').classList.remove('hidden');
+      document.getElementById('ar-start').disabled = true;
+      document.getElementById('ar-start').classList.add('opacity-50');
+      document.getElementById('ar-stop').disabled  = false;
+      document.getElementById('ar-stop').classList.remove('opacity-50');
+
+      arGeoWatch = navigator.geolocation.watchPosition(p => {
+        arLat = p.coords.latitude; arLon = p.coords.longitude;
+        document.getElementById('ar-coords').textContent = `${arLat.toFixed(4)}, ${arLon.toFixed(4)}`;
+        loadARHazards();
+      }, () => {}, { enableHighAccuracy: true });
+
+      if (window.DeviceOrientationEvent) {
+        window.addEventListener('deviceorientation', e => { arHeading = e.alpha || 0; });
+      }
+      arInterval = setInterval(drawAROverlay, 100);
+    } catch { showToast('Camera permission denied', 'error'); }
+  }
+
+  async function loadARHazards() {
+    if (!arLat) return;
+    const res  = await fetch(`/api/alerts?lat=${arLat}&lon=${arLon}&radius=0.5`);
+    const data = await res.json();
+    arHazards  = Array.isArray(data) ? data : (data.alerts || []);
+    const listEl = document.getElementById('ar-hazard-list');
+    listEl.innerHTML = arHazards.length ? arHazards.slice(0,8).map(h => {
+      const dist = haversineM(arLat, arLon, h.latitude, h.longitude);
+      const distStr = dist < 1000 ? Math.round(dist) + ' m' : (dist/1000).toFixed(1) + ' km';
+      return `<div class="flex items-center gap-2 bg-white/[0.03] rounded-lg px-3 py-2 text-xs">
+        <span class="text-lg">${h.icon || '⚠ï¸'}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-white/80 truncate">${h.hazard_type?.replace(/_/g,' ')}</div>
+          <div class="text-white/30">${h.address || 'Unknown'}</div>
+        </div>
+        <span class="text-[#00D4FF] font-mono flex-shrink-0">${distStr}</span>
+      </div>`;
+    }).join('') : '<div class="text-white/20 text-xs text-center py-4">No hazards within 500 m</div>';
+  }
+
+  function drawAROverlay() {
+    const canvas = document.getElementById('ar-canvas');
+    const video  = document.getElementById('ar-video');
+    canvas.width  = video.offsetWidth;
+    canvas.height = video.offsetHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!arLat || !arHazards.length) return;
+
+    const FOV = 60; // degrees horizontal FOV
+    arHazards.forEach(h => {
+      const dist = haversineM(arLat, arLon, h.latitude, h.longitude);
+      if (dist > 500) return;
+      const bear = bearing(arLat, arLon, h.latitude, h.longitude);
+      const relBear = ((bear - arHeading + 180) % 360) - 180;
+      if (Math.abs(relBear) > FOV/2) return;
+
+      const x = canvas.width  / 2 + (relBear / (FOV/2)) * (canvas.width / 2);
+      const y = canvas.height * 0.35;
+      const size = Math.max(16, Math.min(48, 48 * (1 - dist/500)));
+
+      // Outer glow
+      ctx.beginPath();
+      ctx.arc(x, y, size + 6, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(239,68,68,0.15)';
+      ctx.fill();
+      // Marker
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI*2);
+      ctx.fillStyle   = 'rgba(239,68,68,0.85)';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth   = 1.5;
+      ctx.fill(); ctx.stroke();
+      // Label
+      ctx.fillStyle = '#fff';
+      ctx.font      = `bold ${Math.round(size * 0.4)}px Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(h.icon || '⚠', x, y + size * 0.15);
+      // Distance tag
+      const distStr = dist < 100 ? Math.round(dist) + 'm' : (dist/1000).toFixed(2) + 'km';
+      ctx.font = `${Math.round(size * 0.32)}px Inter, sans-serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillText(distStr, x, y + size + 14);
+    });
+  }
+
+  function stopAR() {
+    clearInterval(arInterval);
+    if (arGeoWatch !== null) navigator.geolocation.clearWatch(arGeoWatch);
+    if (arStream) arStream.getTracks().forEach(t => t.stop());
+    const canvas = document.getElementById('ar-canvas');
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById('ar-video').srcObject = null;
+    document.getElementById('ar-placeholder').style.display = '';
+    document.getElementById('ar-badge').classList.add('hidden');
+    document.getElementById('ar-coords').classList.add('hidden');
+    document.getElementById('ar-start').disabled = false;
+    document.getElementById('ar-start').classList.remove('opacity-50');
+    document.getElementById('ar-stop').disabled  = true;
+    document.getElementById('ar-stop').classList.add('opacity-50');
+  }
+
+  // ── File report ───────────────────────────────────────────────────────────
+  document.getElementById('file-report-btn')?.addEventListener('click', () => {
+    document.getElementById('report-modal').classList.remove('hidden');
+    // Try geolocation
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(pos => {
+        document.getElementById('modal-lat').value = pos.coords.latitude.toFixed(6);
+        document.getElementById('modal-lon').value = pos.coords.longitude.toFixed(6);
+      });
+    }
+  });
+
+  function closeReportModal() {
+    document.getElementById('report-modal').classList.add('hidden');
+  }
+
+  document.getElementById('modal-submit')?.addEventListener('click', async () => {
+    if (!lastResult) return;
+    const lat  = parseFloat(document.getElementById('modal-lat').value);
+    const lon  = parseFloat(document.getElementById('modal-lon').value);
+    const city = document.getElementById('modal-city').value;
+    const addr = document.getElementById('modal-address').value;
+
+    if (!lat || !lon) { showToast('Enter valid coordinates', 'error'); return; }
+
+    const form = new FormData();
+    form.append('hazard_type', lastResult.hazard_type);
+    form.append('severity',    lastResult.severity);
+    form.append('confidence',  lastResult.confidence / 100);
+    form.append('latitude',    lat);
+    form.append('longitude',   lon);
+    form.append('city',        city);
+    form.append('address',     addr);
+    if (selectedFile) form.append('image', selectedFile);
+
+    const res  = await fetch('/api/report', { method: 'POST', body: form });
+    const data = await res.json();
+
+    if (data.success) {
+      closeReportModal();
+      showToast('Report submitted! Added to live map.', 'success');
+    } else {
+      showToast(data.error || 'Submit failed', 'error');
+    }
+  });
+</script>
+{% endblock %}

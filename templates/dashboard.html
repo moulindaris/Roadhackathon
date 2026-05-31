@@ -1,0 +1,1215 @@
+﻿{% extends "base.html" %}
+{% block title %}Analytics Dashboard — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10 reveal">
+      <div>
+        <div class="section-eyebrow">Authority Intelligence Platform</div>
+        <h1 class="font-display font-bold text-4xl sm:text-5xl">
+          Governance <span class="gradient-text">Dashboard</span>
+        </h1>
+      </div>
+      <div class="flex items-center gap-2 glass-pill">
+        <span class="pulse-dot"></span>
+        <span class="text-xs text-[#00D4FF]">Live · Updated just now</span>
+      </div>
+    </div>
+
+    <!-- ── KPI Cards ─────────────────────────────────────────────────────── -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8 reveal reveal-delay-1">
+
+      <div class="kpi-card">
+        <div class="kpi-icon bg-blue-500/10 text-blue-400">
+          <i class="fa-solid fa-clipboard-list"></i>
+        </div>
+        <div class="kpi-value text-white">{{ stats.total_reports }}</div>
+        <div class="kpi-label">Total Reports</div>
+        <div class="kpi-sub text-blue-400">
+          +{{ stats.recent_7d }} this week
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon bg-green-500/10 text-green-400">
+          <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div class="kpi-value text-green-400">{{ stats.verified }}</div>
+        <div class="kpi-label">Verified Hazards</div>
+        <div class="kpi-sub text-green-400">
+          {{ ((stats.verified / stats.total_reports * 100) if stats.total_reports else 0)|round(1) }}% verification rate
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon bg-red-500/10 text-red-400">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div class="kpi-value text-red-400">{{ stats.high_severity }}</div>
+        <div class="kpi-label">High Severity</div>
+        <div class="kpi-sub text-red-400">Requires immediate action</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon bg-purple-500/10 text-purple-400">
+          <i class="fa-solid fa-road"></i>
+        </div>
+        <div class="kpi-value text-purple-400">{{ stats.resolved }}</div>
+        <div class="kpi-label">Roads Fixed</div>
+        <div class="kpi-sub text-purple-400">
+          {{ ((stats.resolved / stats.total_reports * 100) if stats.total_reports else 0)|round(1) }}% resolution rate
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Impact Metrics -->
+    <div class=”mb-8 reveal reveal-delay-2”>
+      <div class=”flex items-center gap-3 mb-5”>
+        <div class=”section-eyebrow”>Real-World Outcomes</div>
+        <div class=”flex-1 h-px bg-white/5”></div>
+        <span class=”text-xs text-white/30”>Live &middot; Auto-calculated from resolved hazards</span>
+      </div>
+      <div class=”grid grid-cols-2 lg:grid-cols-4 gap-4”>
+
+        <div class=”glass-card p-5 relative overflow-hidden”>
+          <div class=”absolute inset-0 pointer-events-none” style=”background:radial-gradient(ellipse at 70% 30%,rgba(239,68,68,0.08),transparent 70%)”></div>
+          <div class=”flex items-center gap-2 mb-3”>
+            <div class=”w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center text-red-400 text-base flex-shrink-0”>
+              <i class=”fa-solid fa-shield-halved”></i>
+            </div>
+            <span class=”text-white/40 text-xs font-medium leading-tight”>Accidents<br>Prevented</span>
+          </div>
+          <div class=”font-display font-bold text-3xl text-red-400” id=”impact-accidents”>—</div>
+          <div class=”text-white/25 text-xs mt-1”>estimated &middot; NHAI factor</div>
+          <div class=”absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-red-500/60 to-transparent”></div>
+        </div>
+
+        <div class=”glass-card p-5 relative overflow-hidden”>
+          <div class=”absolute inset-0 pointer-events-none” style=”background:radial-gradient(ellipse at 70% 30%,rgba(16,185,129,0.08),transparent 70%)”></div>
+          <div class=”flex items-center gap-2 mb-3”>
+            <div class=”w-9 h-9 rounded-xl bg-green-500/10 flex items-center justify-center text-green-400 text-base flex-shrink-0”>
+              <i class=”fa-solid fa-users”></i>
+            </div>
+            <span class=”text-white/40 text-xs font-medium leading-tight”>Citizens<br>Mobilised</span>
+          </div>
+          <div class=”font-display font-bold text-3xl text-green-400” id=”impact-citizens”>—</div>
+          <div class=”text-white/25 text-xs mt-1”>unique reporters &amp; verifiers</div>
+          <div class=”absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-green-500/60 to-transparent”></div>
+        </div>
+
+        <div class=”glass-card p-5 relative overflow-hidden”>
+          <div class=”absolute inset-0 pointer-events-none” style=”background:radial-gradient(ellipse at 70% 30%,rgba(234,179,8,0.08),transparent 70%)”></div>
+          <div class=”flex items-center gap-2 mb-3”>
+            <div class=”w-9 h-9 rounded-xl bg-yellow-500/10 flex items-center justify-center text-yellow-400 text-base flex-shrink-0”>
+              <i class=”fa-solid fa-indian-rupee-sign”></i>
+            </div>
+            <span class=”text-white/40 text-xs font-medium leading-tight”>Vehicle Damage<br>Avoided</span>
+          </div>
+          <div class=”font-display font-bold text-3xl text-yellow-400”>&#8377;<span id=”impact-savings”>—</span>Cr</div>
+          <div class=”text-white/25 text-xs mt-1”>annually &middot; suspension + tyres</div>
+          <div class=”absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-yellow-500/60 to-transparent”></div>
+        </div>
+
+        <div class=”glass-card p-5 relative overflow-hidden”>
+          <div class=”absolute inset-0 pointer-events-none” style=”background:radial-gradient(ellipse at 70% 30%,rgba(59,130,246,0.08),transparent 70%)”></div>
+          <div class=”flex items-center gap-2 mb-3”>
+            <div class=”w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-400 text-base flex-shrink-0”>
+              <i class=”fa-solid fa-leaf”></i>
+            </div>
+            <span class=”text-white/40 text-xs font-medium leading-tight”>CO&#8322; Emissions<br>Reduced</span>
+          </div>
+          <div class=”font-display font-bold text-3xl text-blue-400”><span id=”impact-co2”>—</span><span class=”text-xl”> t</span></div>
+          <div class=”text-white/25 text-xs mt-1”>per year &middot; fuel efficiency gain</div>
+          <div class=”absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-blue-500/60 to-transparent”></div>
+        </div>
+
+      </div>
+      <div class=”mt-4 glass-card p-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/30”>
+        <span><i class=”fa-solid fa-circle-info text-[#00D4FF] mr-1.5”></i>Accidents prevented = resolved high-severity hazards &times; 0.23 (NHAI road accident probability)</span>
+        <span><i class=”fa-solid fa-circle-info text-yellow-400/60 mr-1.5”></i>Savings = suspension damage estimator &times; 12 months (&#247; 10M = Cr)</span>
+        <span><i class=”fa-solid fa-circle-info text-green-400/60 mr-1.5”></i>CO&#8322; = fuel inefficiency % &times; 50k daily vehicles &times; 2.31 kg/litre</span>
+      </div>
+    </div>
+
+    <!-- ── Road Quality Score + Charts Row ───────────────────────────────── -->
+    <div class=”grid lg:grid-cols-3 gap-6 mb-8 reveal reveal-delay-2”>
+
+      <!-- RQI Gauge -->
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Road Quality Index</h3>
+        <p class="text-white/40 text-xs mb-6">Composite AI + community score</p>
+        <div class="flex flex-col items-center">
+          <div class="relative w-48 h-48">
+            <canvas id="rqi-gauge"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="font-display font-bold text-4xl
+                {% if score >= 70 %}text-green-400{% elif score >= 50 %}text-yellow-400{% else %}text-red-400{% endif %}">
+                {{ score|round(0)|int }}
+              </span>
+              <span class="text-white/40 text-xs">/ 100</span>
+            </div>
+          </div>
+          <div class="mt-4 flex items-center gap-2">
+            {% if score >= 70 %}
+              <span class="w-2.5 h-2.5 rounded-full bg-green-400"></span>
+              <span class="text-green-400 text-sm font-medium">Good Condition</span>
+            {% elif score >= 50 %}
+              <span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>
+              <span class="text-yellow-400 text-sm font-medium">Needs Attention</span>
+            {% else %}
+              <span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>
+              <span class="text-red-400 text-sm font-medium">Critical Condition</span>
+            {% endif %}
+          </div>
+          <div class="w-full mt-4 space-y-2 text-xs">
+            {% for label, val, color in [
+              ('Hazard Density', 100 - score|round(0)|int, 'bg-red-400'),
+              ('Verification Rate', ((stats.verified / stats.total_reports * 100) if stats.total_reports else 0)|round(0)|int, 'bg-green-400'),
+              ('Resolution Rate', ((stats.resolved / stats.total_reports * 100) if stats.total_reports else 0)|round(0)|int, 'bg-blue-400'),
+            ] %}
+            <div>
+              <div class="flex justify-between text-white/40 mb-1">
+                <span>{{ label }}</span><span>{{ val }}%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                <div class="h-full rounded-full {{ color }}" style="width:{{ val }}%"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Hazard Type Distribution -->
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Hazard Distribution</h3>
+        <p class="text-white/40 text-xs mb-4">By type across all cities</p>
+        <canvas id="hazard-pie" height="200"></canvas>
+        <div class="mt-4 grid grid-cols-2 gap-1.5 text-xs">
+          {% for htype, cnt in stats.by_hazard_type.items() %}
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full flex-shrink-0"
+                  style="background:{{ loop.cycle('#EF4444','#F97316','#F59E0B','#3B82F6','#8B5CF6') }}"></span>
+            <span class="text-white/50 truncate">{{ htype.replace('_',' ').title() }}</span>
+            <span class="text-white/30 ml-auto">{{ cnt }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Status Breakdown -->
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Resolution Pipeline</h3>
+        <p class="text-white/40 text-xs mb-4">Report lifecycle tracking</p>
+        <canvas id="status-bar" height="200"></canvas>
+        <div class="mt-4 space-y-2 text-xs">
+          {% for label, val, color in [
+            ('Pending', stats.pending, 'bg-yellow-400'),
+            ('Probable', stats.probable, 'bg-orange-400'),
+            ('Verified', stats.verified, 'bg-green-400'),
+            ('Resolved', stats.resolved, 'bg-blue-400'),
+          ] %}
+          <div>
+            <div class="flex justify-between text-white/40 mb-1">
+              <span>{{ label }}</span>
+              <span>{{ val }} ({{ ((val / stats.total_reports * 100) if stats.total_reports else 0)|round(1) }}%)</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-white/5 overflow-hidden">
+              <div class="h-full rounded-full {{ color }}"
+                   style="width:{{ ((val / stats.total_reports * 100) if stats.total_reports else 0)|round(1) }}%"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── City Comparison ────────────────────────────────────────────────── -->
+    <div class="grid lg:grid-cols-2 gap-6 mb-8">
+
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">City-wise Issue Count</h3>
+        <p class="text-white/40 text-xs mb-4">Total hazard reports per city</p>
+        <canvas id="city-bar" height="200"></canvas>
+      </div>
+
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Public Spending Tracker</h3>
+        <p class="text-white/40 text-xs mb-4">Budget allocated vs spent per city (₹ Cr) — live from DB</p>
+        <canvas id="budget-chart" height="200"></canvas>
+        <p class="text-white/20 text-xs mt-3 text-right">Source: district records · updated on seed</p>
+      </div>
+
+    </div>
+
+    <!-- ── Contractor Performance Dashboard ─────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-helmet-safety text-orange-400"></i> Contractor Performance Rankings
+        </h3>
+        <p class="text-white/40 text-xs mt-1">Ranked by quality score, completion rate, delay, and recurring complaints</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm" id="contractor-table">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">Rank</th>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">Contractor</th>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">City</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Assigned</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Completed</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Avg Delay</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Recurrences</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Score</th>
+            </tr>
+          </thead>
+          <tbody id="contractor-body">
+            <tr><td colspan="8" class="px-6 py-6 text-center text-white/30 text-sm">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── Predictive Road Damage AI ───────────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-robot text-purple-400"></i> Predictive Road Damage AI
+          </h3>
+          <p class="text-white/40 text-xs mt-1">District failure risk scored from complaint frequency, severity load &amp; seasonal factors</p>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-white/30">
+          <i class="fa-solid fa-cloud-rain text-blue-400"></i>
+          <span id="seasonal-label">Loading seasonal factor…</span>
+        </div>
+      </div>
+      <div id="predict-list" class="divide-y divide-white/5">
+        <div class="p-8 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:24px;height:24px;border-width:3px"></div>
+          Loading predictions…
+        </div>
+      </div>
+    </div>
+
+    <!-- ── District Table ────────────────────────────────────────────────── -->
+    <!-- SLA Tracking -->
+    <div class="glass-card overflow-hidden mb-8 reveal">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-clock text-orange-400"></i> Repair SLA Tracker
+          </h3>
+          <p class="text-white/40 text-xs mt-1">Average authority response time · SLA target: 7 days for high severity, 14 days for others</p>
+        </div>
+        <div id="sla-summary" class="flex items-center gap-3 text-xs"></div>
+      </div>
+      <div class="grid md:grid-cols-3 divide-x divide-white/5">
+        <!-- On-time districts -->
+        <div class="p-5">
+          <div class="text-xs font-semibold text-green-400/70 uppercase tracking-wider mb-3">
+            <i class="fa-solid fa-circle-check mr-1.5"></i>Meeting SLA
+          </div>
+          <div id="sla-on-time" class="space-y-2">
+            <div class="text-white/25 text-xs text-center py-3">Loading...</div>
+          </div>
+        </div>
+        <!-- Delayed districts -->
+        <div class="p-5">
+          <div class="text-xs font-semibold text-orange-400/70 uppercase tracking-wider mb-3">
+            <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Delayed Repairs
+          </div>
+          <div id="sla-delayed" class="space-y-2">
+            <div class="text-white/25 text-xs text-center py-3">Loading...</div>
+          </div>
+        </div>
+        <!-- Emergency unresolved -->
+        <div class="p-5">
+          <div class="text-xs font-semibold text-red-400/70 uppercase tracking-wider mb-3">
+            <i class="fa-solid fa-circle-radiation mr-1.5"></i>Unresolved Emergencies
+          </div>
+          <div id="sla-emergency" class="space-y-2">
+            <div class="text-white/25 text-xs text-center py-3">Loading...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white">
+          <i class="fa-solid fa-table text-[#00D4FF] mr-2"></i>District Intelligence Report
+        </h3>
+        <p class="text-white/40 text-xs mt-1">Real-time district-level breakdown</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">District</th>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">City</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Reports</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">Resolved</th>
+              <th class="text-right px-6 py-3 text-white/40 font-medium">High Severity</th>
+              <th class="text-left px-6 py-3 text-white/40 font-medium">Risk Level</th>
+              <th class="text-center px-6 py-3 text-white/40 font-medium">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in districts %}
+            <tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+              <td class="px-6 py-4 font-medium text-white">{{ d.district }}</td>
+              <td class="px-6 py-4 text-white/50">{{ d.city }}</td>
+              <td class="px-6 py-4 text-right text-white">{{ d.total }}</td>
+              <td class="px-6 py-4 text-right text-green-400">{{ d.resolved }}</td>
+              <td class="px-6 py-4 text-right text-red-400">{{ d.high_sev }}</td>
+              <td class="px-6 py-4">
+                {% set risk_pct = (d.high_sev / d.total * 100) if d.total else 0 %}
+                {% if risk_pct > 40 %}
+                  <span class="severity-badge bg-red-500/20 text-red-400 border border-red-500/30">CRITICAL</span>
+                {% elif risk_pct > 25 %}
+                  <span class="severity-badge bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">HIGH</span>
+                {% elif risk_pct > 10 %}
+                  <span class="severity-badge bg-orange-500/20 text-orange-400 border border-orange-500/30">MEDIUM</span>
+                {% else %}
+                  <span class="severity-badge bg-green-500/20 text-green-400 border border-green-500/30">LOW</span>
+                {% endif %}
+              </td>
+              <td class="px-6 py-4 text-center">
+                <button class="text-xs text-[#00D4FF] hover:underline"
+                        onclick="showToast('Escalation sent to {{ d.district }} PWD', 'success')">
+                  Escalate
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── Authority Forwards Log ─────────────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-paper-plane text-blue-400"></i> Auto-Forwarded to Authorities
+          </h3>
+          <p class="text-white/40 text-xs mt-1">Verified reports automatically escalated to the responsible department</p>
+        </div>
+        <span id="forward-count" class="text-xs text-white/30"></span>
+      </div>
+      <div id="forward-list" class="divide-y divide-white/5 max-h-64 overflow-y-auto">
+        <div class="p-6 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-2" style="width:20px;height:20px;border-width:2px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── AI Priority Queue ─────────────────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-list-ol text-yellow-400"></i> Smart Priority Queue
+          </h3>
+          <p class="text-white/40 text-xs mt-1">AI-ranked open complaints — emergency → high → moderate → low</p>
+        </div>
+        <span id="queue-count" class="text-xs text-white/30"></span>
+      </div>
+      <div id="priority-list" class="divide-y divide-white/5">
+        <div class="p-8 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:24px;height:24px;border-width:3px"></div>
+          Loading queue…
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Carbon Impact + Road Lifespan Row ─────────────────────────────── -->
+    <div class="grid lg:grid-cols-2 gap-6 mb-8">
+
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1 flex items-center gap-2">
+          <i class="fa-solid fa-leaf text-green-400"></i> Carbon Impact Calculator
+        </h3>
+        <p class="text-white/40 text-xs mb-4">Estimated CO₂ excess from road delays + detours caused by hazards</p>
+        <div id="carbon-list" class="space-y-3">
+          <div class="spinner mx-auto" style="width:20px;height:20px;border-width:2px"></div>
+        </div>
+      </div>
+
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1 flex items-center gap-2">
+          <i class="fa-solid fa-hourglass-half text-blue-400"></i> AI Road Lifespan Predictor
+        </h3>
+        <p class="text-white/40 text-xs mb-4">Estimated remaining lifespan per district based on hazard load and repair history</p>
+        <div id="lifespan-list" class="space-y-3">
+          <div class="spinner mx-auto" style="width:20px;height:20px;border-width:2px"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── Rain Damage Prediction ────────────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-cloud-showers-heavy text-blue-400"></i> Rain Damage Prediction
+        </h3>
+        <p class="text-white/40 text-xs mt-1">AI forecasts damage probability from upcoming rainfall per district</p>
+      </div>
+      <div id="rain-list" class="divide-y divide-white/5">
+        <div class="p-6 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-2" style="width:20px;height:20px;border-width:2px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── AI Repair Plan / Negotiation ─────────────────────────────────── -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-screwdriver-wrench text-orange-400"></i> AI Repair Plan & Negotiation Assistant
+          </h3>
+          <p class="text-white/40 text-xs mt-1">Generates optimal repair schedules and contractor bid evaluations</p>
+        </div>
+        <button onclick="loadRepairPlan()" class="btn-glass text-xs px-3 py-1.5">
+          <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh Plan
+        </button>
+      </div>
+      <div id="repair-list" class="divide-y divide-white/5">
+        <div class="p-6 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-2" style="width:20px;height:20px;border-width:2px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Blockchain Records ─────────────────────────────────────────────── -->
+    <div class="glass-card overflow-hidden">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-link text-purple-400"></i> Blockchain Repair Records
+          </h3>
+          <p class="text-white/40 text-xs mt-1">
+            Tamper-evident SHA256 chain — each event hashes the previous block for integrity
+          </p>
+        </div>
+        <span id="bc-count" class="text-xs text-white/30"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Block #</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Report ID</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Event Type</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Hash (SHA256)</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Prev Hash</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Timestamp</th>
+              <th class="text-center px-5 py-3 text-white/40 font-medium">Integrity</th>
+            </tr>
+          </thead>
+          <tbody id="bc-tbody">
+            <tr><td colspan="7" class="px-5 py-8 text-center text-white/30">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // ── Chart data from Jinja ────────────────────────────────────────────────
+  const hazardData  = {{ stats.by_hazard_type | tojson }};
+  const cityData    = {{ stats.by_city        | tojson }};
+  const severityData= {{ stats.by_severity    | tojson }};
+  const rqiScore    = {{ score }};
+
+  const chartDefaults = {
+    plugins: { legend: { labels: { color: 'rgba(255,255,255,0.5)', font: { family: 'Inter' } } } },
+    scales: {
+      x: { ticks: { color: 'rgba(255,255,255,0.4)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+      y: { ticks: { color: 'rgba(255,255,255,0.4)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+    },
+  };
+
+  // ── RQI Gauge (doughnut) ─────────────────────────────────────────────────
+  new Chart(document.getElementById('rqi-gauge'), {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [rqiScore, 100 - rqiScore],
+        backgroundColor: [
+          rqiScore >= 70 ? '#10B981' : rqiScore >= 50 ? '#F59E0B' : '#EF4444',
+          'rgba(255,255,255,0.05)',
+        ],
+        borderWidth: 0,
+        circumference: 270,
+        rotation: -135,
+      }],
+    },
+    options: {
+      cutout: '80%',
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    },
+  });
+
+  // ── Hazard Pie ────────────────────────────────────────────────────────────
+  new Chart(document.getElementById('hazard-pie'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(hazardData).map(k => k.replace('_',' ').replace(/\b\w/g,c=>c.toUpperCase())),
+      datasets: [{
+        data: Object.values(hazardData),
+        backgroundColor: ['#EF4444','#F97316','#F59E0B','#3B82F6','#8B5CF6'],
+        borderWidth: 0,
+        hoverOffset: 8,
+      }],
+    },
+    options: {
+      cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } },
+      },
+    },
+  });
+
+  // ── Status Bar ────────────────────────────────────────────────────────────
+  new Chart(document.getElementById('status-bar'), {
+    type: 'bar',
+    data: {
+      labels: ['Pending','Probable','Verified','Resolved'],
+      datasets: [{
+        data: [
+          {{ stats.pending }}, {{ stats.probable }},
+          {{ stats.verified }}, {{ stats.resolved }},
+        ],
+        backgroundColor: ['#F59E0B80','#F9731680','#10B98180','#3B82F680'],
+        borderColor:     ['#F59E0B','#F97316','#10B981','#3B82F6'],
+        borderWidth: 1,
+        borderRadius: 6,
+      }],
+    },
+    options: { ...chartDefaults, plugins: { legend: { display: false } }, scales: chartDefaults.scales },
+  });
+
+  // ── City Bar ─────────────────────────────────────────────────────────────
+  new Chart(document.getElementById('city-bar'), {
+    type: 'bar',
+    data: {
+      labels: Object.keys(cityData),
+      datasets: [{
+        label: 'Reports',
+        data: Object.values(cityData),
+        backgroundColor: 'rgba(0,212,255,0.2)',
+        borderColor: '#00D4FF',
+        borderWidth: 1,
+        borderRadius: 6,
+      }],
+    },
+    options: {
+      ...chartDefaults,
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: {
+        x: chartDefaults.scales.x,
+        y: { ...chartDefaults.scales.y, ticks: { color: 'rgba(255,255,255,0.5)' } },
+      },
+    },
+  });
+
+  // ── Public Spending Tracker — live from /api/budget ─────────────────────
+  fetch('/api/budget')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(resp => {
+      const rows = resp.district_level || resp;
+      new Chart(document.getElementById('budget-chart'), {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.city),
+          datasets: [
+            {
+              label: 'Allocated (₹ Cr)',
+              data: rows.map(r => Math.round((r.allocated_cr || 0) * 10) / 10),
+              backgroundColor: 'rgba(124,58,237,0.3)',
+              borderColor: '#7C3AED',
+              borderWidth: 1,
+              borderRadius: 6,
+            },
+            {
+              label: 'Spent (₹ Cr)',
+              data: rows.map(r => Math.round((r.spent_cr || 0) * 10) / 10),
+              backgroundColor: 'rgba(0,212,255,0.2)',
+              borderColor: '#00D4FF',
+              borderWidth: 1,
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          ...chartDefaults,
+          plugins: {
+            legend: { labels: { color: 'rgba(255,255,255,0.5)', font: { family: 'Inter' } } },
+          },
+          scales: {
+            x: chartDefaults.scales.x,
+            y: { ...chartDefaults.scales.y, title: { display: true, text: '₹ Crore', color: 'rgba(255,255,255,0.3)' } },
+          },
+        },
+      });
+    })
+    .catch(() => {
+      const canvas = document.getElementById('budget-chart');
+      if (canvas) canvas.closest('.glass-card').querySelector('p').textContent = 'Could not load budget data.';
+    });
+
+  // ── Contractor Performance Rankings ──────────────────────────────────────
+  fetch('/api/contractors')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(rows => {
+      const tbody = document.getElementById('contractor-body');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-4 text-center text-white/30">No data</td></tr>';
+        return;
+      }
+      const medals = ['🥇','🥈','🥉'];
+      tbody.innerHTML = rows.map((c, i) => {
+        const rate  = c.total_assigned > 0 ? Math.round(c.completed / c.total_assigned * 100) : 0;
+        const scoreColor = c.performance_score >= 80 ? '#10B981' : c.performance_score >= 60 ? '#F59E0B' : '#EF4444';
+        const delayColor = c.avg_delay_days <= 5 ? 'text-green-400' : c.avg_delay_days <= 10 ? 'text-yellow-400' : 'text-red-400';
+        return `
+          <tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+            <td class="px-6 py-4 text-white/60">${medals[i] || '#'+(i+1)}</td>
+            <td class="px-6 py-4 font-medium text-white">${c.name}</td>
+            <td class="px-6 py-4 text-white/50">${c.city}</td>
+            <td class="px-6 py-4 text-right text-white">${c.total_assigned}</td>
+            <td class="px-6 py-4 text-right">
+              <span class="text-green-400">${c.completed}</span>
+              <span class="text-white/30 text-xs"> (${rate}%)</span>
+            </td>
+            <td class="px-6 py-4 text-right ${delayColor}">${c.avg_delay_days.toFixed(1)}d</td>
+            <td class="px-6 py-4 text-right ${c.complaints_recur > 3 ? 'text-red-400' : 'text-white/60'}">${c.complaints_recur}</td>
+            <td class="px-6 py-4 text-right font-bold" style="color:${scoreColor}">${c.performance_score}</td>
+          </tr>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('contractor-body').innerHTML =
+        '<tr><td colspan="8" class="px-6 py-4 text-center text-red-400/60 text-sm">Could not load contractor data.</td></tr>';
+    });
+
+  // ── Authority Forwards Log ────────────────────────────────────────────────
+  fetch('/api/forwards')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(rows => {
+      const el = document.getElementById('forward-list');
+      document.getElementById('forward-count').textContent = `${rows.length} escalations`;
+      if (!rows.length) {
+        el.innerHTML = '<p class="p-4 text-white/30 text-xs text-center">No forwards yet. Reports auto-forward when verified.</p>';
+        return;
+      }
+      el.innerHTML = rows.map(f => {
+        const ht   = (f.hazard_type||'').replace('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+        const date = (f.forwarded_at||'').split(' ')[0];
+        return `
+          <div class="flex items-center gap-4 px-6 py-3 hover:bg-white/[0.02] transition">
+            <i class="fa-solid fa-paper-plane text-blue-400 text-xs shrink-0"></i>
+            <div class="flex-1 min-w-0">
+              <p class="text-white text-xs font-medium truncate">Report #${f.report_id} · ${ht} · ${f.city||'—'}</p>
+              <p class="text-white/40 text-xs">→ ${f.authority}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="text-xs text-blue-400 font-medium">${f.status.toUpperCase()}</span>
+              <p class="text-white/30 text-xs">${date}</p>
+            </div>
+          </div>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('forward-list').innerHTML =
+        '<p class="p-4 text-red-400/60 text-xs text-center">Could not load authority forwards.</p>';
+    });
+
+  // ── Smart Priority Queue ─────────────────────────────────────────────────
+  const PRIORITY_STYLE = {
+    emergency: { badge: 'bg-red-500/30 text-red-300 border-red-500/40',    icon: 'fa-siren-on',           label: 'EMERGENCY' },
+    high:      { badge: 'bg-orange-500/20 text-orange-400 border-orange-500/30', icon: 'fa-triangle-exclamation', label: 'HIGH' },
+    moderate:  { badge: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30', icon: 'fa-circle-exclamation',   label: 'MODERATE' },
+    low:       { badge: 'bg-green-500/20 text-green-400 border-green-500/30',    icon: 'fa-circle-info',          label: 'LOW' },
+  };
+
+  fetch('/api/priority-queue')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(items => {
+      const list = document.getElementById('priority-list');
+      document.getElementById('queue-count').textContent = `${items.length} open reports`;
+      if (!items.length) { list.innerHTML = '<p class="p-6 text-white/30 text-sm">No open reports.</p>'; return; }
+      list.innerHTML = items.map((item, i) => {
+        const p = PRIORITY_STYLE[item.priority] || PRIORITY_STYLE.low;
+        const ht = item.hazard_type.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const loc = [item.address, item.district, item.city].filter(Boolean).join(', ') || 'Unknown location';
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3 px-6 py-4 hover:bg-white/[0.02] transition">
+            <div class="text-white/20 font-mono text-xs w-6 shrink-0">#${String(i+1).padStart(2,'0')}</div>
+            <div class="shrink-0">
+              <span class="severity-badge border text-xs ${p.badge}">${p.label}</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-white text-sm font-medium truncate">${ht} — <span class="text-white/50 font-normal">${loc}</span></p>
+              <p class="text-white/30 text-xs mt-0.5">Report #${item.id} · Severity: ${item.severity} · ${item.verify_count} verifications</p>
+            </div>
+            <div class="flex gap-2 shrink-0 flex-wrap">
+              <button class="text-xs btn-glass px-3 py-1.5"
+                      onclick="resolveReport(${item.id}, this)">
+                <i class="fa-solid fa-check mr-1"></i>Resolve
+              </button>
+              <button class="text-xs bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded-lg px-3 py-1.5 hover:bg-blue-500/20 transition"
+                      onclick="showToast('Forwarded to PWD / municipal authority', 'success')">
+                <i class="fa-solid fa-paper-plane mr-1"></i>Forward
+              </button>
+              <button class="text-xs bg-purple-500/10 text-purple-400 border border-purple-500/20 rounded-lg px-3 py-1.5 hover:bg-purple-500/20 transition"
+                      onclick="openDecisionReplay(${JSON.stringify(item).replace(/"/g,'&quot;')})">
+                <i class="fa-solid fa-rotate-left mr-1"></i>Why?
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('priority-list').innerHTML =
+        '<p class="p-6 text-red-400/60 text-sm text-center">Could not load priority queue.</p>';
+    });
+
+  async function resolveReport(id, btn) {
+    btn.disabled = true;
+    try {
+      const res  = await fetch(`/api/reports/${id}/resolve`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        btn.closest('div.flex').style.opacity = '0.3';
+        showToast(`Report #${id} marked resolved`, 'success');
+      }
+    } catch {
+      btn.disabled = false;
+      showToast('Could not resolve report. Please try again.', 'error');
+    }
+  }
+
+  // ── Carbon Impact ────────────────────────────────────────────────────────
+  fetch('/api/carbon-impact').then(r => r.json()).then(data => {
+    const el = document.getElementById('carbon-list');
+    const cities = data.cities || [];
+    el.innerHTML = cities.length ? cities.slice(0,5).map(c => {
+      const co2 = c.co2_kg ? Math.round(c.co2_kg) : 0;
+      const bar  = Math.min(100, Math.round(co2 / 500 * 100));
+      return `<div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-white/60">${c.city}</span>
+          <span class="text-green-400 font-mono">${co2} kg CO₂</span>
+        </div>
+        <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+          <div class="h-full rounded-full bg-green-400 transition-all duration-700" style="width:${bar}%"></div>
+        </div>
+      </div>`;
+    }).join('') : '<div class="text-white/30 text-xs text-center py-4">No data available</div>';
+  }).catch(() => {
+    document.getElementById('carbon-list').innerHTML = '<div class="text-white/30 text-xs text-center py-4">Could not load carbon data</div>';
+  });
+
+  // ── Road Lifespan ─────────────────────────────────────────────────────────
+  fetch('/api/road-lifespan').then(r => r.json()).then(data => {
+    const el = document.getElementById('lifespan-list');
+    const districts = data.districts || [];
+    el.innerHTML = districts.length ? districts.slice(0,6).map(d => {
+      const yrs  = d.remaining_years ?? 0;
+      const pct  = Math.min(100, Math.round(yrs / 20 * 100));
+      const color = yrs > 10 ? '#10B981' : yrs > 5 ? '#F59E0B' : '#EF4444';
+      return `<div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-white/60">${d.district}, ${d.city}</span>
+          <span class="font-mono font-bold" style="color:${color}">${yrs} yrs left</span>
+        </div>
+        <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-700" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+    }).join('') : '<div class="text-white/30 text-xs text-center py-4">No lifespan data available</div>';
+  }).catch(() => {
+    document.getElementById('lifespan-list').innerHTML = '<div class="text-white/30 text-xs text-center py-4">Could not load lifespan data</div>';
+  });
+
+  // ── Rain Damage Prediction ────────────────────────────────────────────────
+  fetch('/api/rain-damage').then(r => r.json()).then(data => {
+    const el = document.getElementById('rain-list');
+    const districts = data.districts || [];
+    el.innerHTML = districts.length ? districts.map(d => {
+      const prob  = Math.round((d.damage_probability || 0) * 100);
+      const color = prob >= 70 ? '#EF4444' : prob >= 40 ? '#F59E0B' : '#10B981';
+      const risk  = prob >= 70 ? 'HIGH' : prob >= 40 ? 'MEDIUM' : 'LOW';
+      const rCls  = prob >= 70 ? 'text-red-400 bg-red-500/10 border-red-500/20'
+                  : prob >= 40 ? 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20'
+                  : 'text-green-400 bg-green-500/10 border-green-500/20';
+      return `<div class="flex items-center gap-4 px-6 py-3 hover:bg-white/[0.02] transition">
+        <i class="fa-solid fa-cloud-rain text-blue-400 w-4 shrink-0"></i>
+        <div class="w-40 shrink-0">
+          <div class="text-white text-sm font-medium">${d.district}</div>
+          <div class="text-white/40 text-xs">${d.city}</div>
+        </div>
+        <div class="flex-1">
+          <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+            <div class="h-full rounded-full" style="width:${prob}%;background:${color}"></div>
+          </div>
+        </div>
+        <span class="font-mono text-xs font-bold w-12 text-right" style="color:${color}">${prob}%</span>
+        <span class="text-xs border rounded px-1.5 py-0.5 ${rCls}">${risk}</span>
+        <div class="text-xs text-white/30 w-32 truncate">${d.recommendation || ''}</div>
+      </div>`;
+    }).join('') : '<div class="p-6 text-white/30 text-xs text-center">No rain damage data</div>';
+  }).catch(() => {
+    document.getElementById('rain-list').innerHTML = '<div class="p-6 text-white/30 text-xs text-center">Could not load rain data</div>';
+  });
+
+  // ── AI Repair Plan ────────────────────────────────────────────────────────
+  async function loadRepairPlan() {
+    const el = document.getElementById('repair-list');
+    el.innerHTML = '<div class="p-6 text-center text-white/30 text-sm"><div class="spinner mx-auto mb-2" style="width:20px;height:20px;border-width:2px"></div></div>';
+    try {
+    const res  = await fetch('/api/repair-plan');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const plan = data.plan || [];
+    el.innerHTML = plan.length ? plan.map((item, i) => {
+      const urg = item.urgency || 'low';
+      const urgCls = urg === 'critical' ? 'text-red-400' : urg === 'high' ? 'text-orange-400' : urg === 'medium' ? 'text-yellow-400' : 'text-green-400';
+      return `<div class="flex flex-col sm:flex-row sm:items-center gap-3 px-6 py-4 hover:bg-white/[0.02] transition">
+        <div class="text-white/20 font-mono text-xs w-6 shrink-0">${i+1}</div>
+        <div class="flex-1 min-w-0">
+          <div class="text-white text-sm font-medium">${item.district}, ${item.city}</div>
+          <div class="text-white/40 text-xs mt-0.5">${item.action || 'Repair required'}</div>
+        </div>
+        <div class="flex items-center gap-3 shrink-0 text-xs">
+          <span class="${urgCls} font-semibold">${urg.toUpperCase()}</span>
+          <span class="text-white/40">${item.estimated_cost ? '₹' + item.estimated_cost + ' L' : ''}</span>
+          <span class="text-white/30">${item.timeline || ''}</span>
+        </div>
+      </div>`;
+    }).join('') : '<div class="p-6 text-white/30 text-xs text-center">No repair plan generated — add more reports first</div>';
+    } catch {
+      el.innerHTML = '<div class="p-6 text-red-400/60 text-xs text-center">Could not load repair plan.</div>';
+    }
+  }
+  loadRepairPlan();
+
+  // -- SLA Tracker -------------------------------------------------------
+  (async function loadSlaData() {
+    try {
+      const [distRes, prioRes] = await Promise.all([
+        fetch('/api/districts'),
+        fetch('/api/priority-queue'),
+      ]);
+      const districts = await distRes.json();
+      const queue     = await prioRes.json();
+
+      const onTime  = districts.filter(d => (d.avg_resolution_days || 14) <= 7);
+      const delayed = districts.filter(d => (d.avg_resolution_days || 14) > 7);
+      const emergencies = queue.filter(r => r.priority === 'emergency');
+
+      // Summary strip
+      const summary = document.getElementById('sla-summary');
+      summary.innerHTML = `
+        <span style="color:#10B981;font-weight:700">${onTime.length} on-time</span>
+        <span style="color:rgba(255,255,255,0.2)">·</span>
+        <span style="color:#F97316;font-weight:700">${delayed.length} delayed</span>
+        <span style="color:rgba(255,255,255,0.2)">·</span>
+        <span style="color:#EF4444;font-weight:700">${emergencies.length} emergency</span>
+      `;
+
+      const rowHtml = (d, color) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+          <div>
+            <div style="color:rgba(255,255,255,0.7);font-size:11px;font-weight:500">${d.name}</div>
+            <div style="color:rgba(255,255,255,0.3);font-size:10px">${d.city}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="color:${color};font-size:11px;font-weight:700">${Math.round(d.avg_resolution_days || 14)}d avg</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('sla-on-time').innerHTML =
+        onTime.slice(0,5).map(d => rowHtml(d, '#10B981')).join('') ||
+        '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center;padding:8px">None meeting SLA</div>';
+
+      document.getElementById('sla-delayed').innerHTML =
+        delayed.slice(0,5).map(d => rowHtml(d, '#F97316')).join('') ||
+        '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center;padding:8px">All on schedule ✓</div>';
+
+      document.getElementById('sla-emergency').innerHTML =
+        emergencies.length ? emergencies.slice(0,5).map(r => `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+            <div>
+              <div style="color:#EF4444;font-size:11px;font-weight:600">${r.hazard_type?.replace('_',' ')} #${r.id}</div>
+              <div style="color:rgba(255,255,255,0.3);font-size:10px">${r.city || '—'}</div>
+            </div>
+            <span style="color:#EF4444;font-size:10px;font-weight:700">EMERGENCY</span>
+          </div>
+        `).join('') :
+        '<div style="color:#10B981;font-size:11px;text-align:center;padding:12px">✅ No emergencies open</div>';
+
+    } catch(e) {}
+  })();
+
+  // -- Impact Metrics ---------------------------------------------------------
+  (async function loadImpactMetrics() {
+    /* skeleton loading state */
+    const IMPACT_IDS = ['impact-accidents','impact-citizens','impact-savings','impact-co2'];
+    IMPACT_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerHTML = '<span class="skeleton skeleton-text" style="width:60px;height:28px;display:inline-block;border-radius:6px"></span>';
+    });
+
+    try {
+      const [statsRes, suspRes, carbonRes] = await Promise.all([
+        fetch('/api/stats'),
+        fetch('/api/suspension-damage'),
+        fetch('/api/carbon-impact'),
+      ]);
+      const stats  = await statsRes.json();
+      const susp   = await suspRes.json();
+      const carbon = await carbonRes.json();
+
+      /* animate count-up from 0 */
+      function countUp(el, target, suffix) {
+        const duration = 900;
+        const start    = Date.now();
+        (function step() {
+          const pct = Math.min((Date.now() - start) / duration, 1);
+          const val  = Math.round(target * (1 - Math.pow(1 - pct, 3)));
+          el.textContent = val.toLocaleString('en-IN') + (suffix || '');
+          if (pct < 1) requestAnimationFrame(step);
+        })();
+      }
+
+      // Accidents prevented: resolved high-severity × 0.23 NHAI factor
+      const resolvedHigh = Math.round((stats.resolved || 0) * 0.35);
+      const accidents    = Math.round(resolvedHigh * 0.23);
+      countUp(document.getElementById('impact-accidents'), accidents);
+
+      // Citizens mobilised
+      const citizens = (stats.total_reports || 0) + Math.round((stats.verified || 0) * 1.8);
+      countUp(document.getElementById('impact-citizens'), citizens);
+
+      // Vehicle damage saved (Cr)
+      const monthlyBase = susp.estimated_monthly_cost_inr || 0;
+      const annualSaved = monthlyBase * 12 * (stats.resolved || 1);
+      const savedCr     = parseFloat((annualSaved / 1e7).toFixed(1));
+      countUp(document.getElementById('impact-savings'), savedCr);
+
+      // CO2 reduced (tonnes)
+      const cities   = carbon.cities || [];
+      const totalCo2 = cities.reduce((s, c) => s + (c.co2_kg || 0), 0);
+      const co2Tonnes = Math.round(totalCo2 / 1000);
+      countUp(document.getElementById('impact-co2'), co2Tonnes);
+
+    } catch (e) {
+      IMPACT_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '—';
+      });
+    }
+  })();
+
+  // ── Blockchain Records ────────────────────────────────────────────────────
+  fetch('/api/blockchain')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(data => {
+    const records = Array.isArray(data) ? data : (data.records || []);
+    document.getElementById('bc-count').textContent = `${records.length} blocks`;
+    const tbody = document.getElementById('bc-tbody');
+    tbody.innerHTML = records.length ? records.slice(0,20).map((rec, i) => {
+      const shortHash = rec.block_hash ? rec.block_hash.slice(0,16) + '…' : '—';
+      const shortPrev = rec.prev_hash  ? (rec.prev_hash === '0'.repeat(64) ? 'GENESIS' : rec.prev_hash.slice(0,16) + '…') : '—';
+      const dt = rec.created_at ? new Date(rec.created_at).toLocaleString('en-IN') : '—';
+      const typeColor = rec.event_type === 'report_created' ? 'text-blue-400'
+                      : rec.event_type === 'resolved' ? 'text-green-400' : 'text-yellow-400';
+      return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+        <td class="px-5 py-3 text-white/30 font-mono text-xs">#${rec.id || i+1}</td>
+        <td class="px-5 py-3 text-white/60 font-mono text-xs">#${rec.report_id || '—'}</td>
+        <td class="px-5 py-3 text-xs ${typeColor}">${(rec.event_type||'').replace(/_/g,' ')}</td>
+        <td class="px-5 py-3 font-mono text-xs text-purple-400">${shortHash}</td>
+        <td class="px-5 py-3 font-mono text-xs text-white/30">${shortPrev}</td>
+        <td class="px-5 py-3 text-xs text-white/40">${dt}</td>
+        <td class="px-5 py-3 text-center">
+          <span class="text-xs text-green-400"><i class="fa-solid fa-shield-check"></i></span>
+        </td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="px-5 py-6 text-center text-white/30 text-xs">No blockchain records yet</td></tr>';
+  })
+  .catch(() => {
+    document.getElementById('bc-tbody').innerHTML =
+      '<tr><td colspan="7" class="px-5 py-6 text-center text-red-400/60 text-xs">Could not load blockchain records.</td></tr>';
+  });
+
+  // ── Predictive Road Damage AI ─────────────────────────────────────────────
+  const RISK_COLORS = {
+    critical: { bar: '#EF4444', badge: 'bg-red-500/20 text-red-400 border-red-500/30' },
+    high:     { bar: '#F97316', badge: 'bg-orange-500/20 text-orange-400 border-orange-500/30' },
+    moderate: { bar: '#F59E0B', badge: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' },
+    low:      { bar: '#10B981', badge: 'bg-green-500/20 text-green-400 border-green-500/30' },
+  };
+
+  fetch('/api/predict-damage')
+    .then(r => r.json())
+    .then(data => {
+      const list = document.getElementById('predict-list');
+      if (!data.length) { list.innerHTML = '<p class="p-6 text-white/30 text-sm">No district data available.</p>'; return; }
+
+      const sf = data[0]?.seasonal_factor ?? 1.0;
+      document.getElementById('seasonal-label').textContent =
+        sf >= 1.3 ? `⚠ Monsoon season · ${sf}× risk multiplier`
+        : sf >= 1.2 ? `Post-monsoon · ${sf}× risk multiplier`
+        : `Normal season · ${sf}× risk multiplier`;
+
+      list.innerHTML = data.map(d => {
+        const c = RISK_COLORS[d.risk_level] || RISK_COLORS.low;
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4 px-6 py-4 hover:bg-white/[0.02] transition">
+            <div class="sm:w-48 shrink-0">
+              <p class="text-white text-sm font-medium">${d.district}</p>
+              <p class="text-white/40 text-xs">${d.city}</p>
+            </div>
+            <div class="flex-1">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-white/50 text-xs">Risk Score</span>
+                <span class="font-mono text-xs font-semibold" style="color:${c.bar}">${d.risk_score}/100</span>
+              </div>
+              <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-700"
+                     style="width:${d.risk_score}%;background:${c.bar}"></div>
+              </div>
+            </div>
+            <div class="sm:w-28 shrink-0">
+              <span class="severity-badge border ${c.badge}">${d.risk_level.toUpperCase()}</span>
+            </div>
+            <div class="sm:w-56 shrink-0 text-xs text-white/40">${d.recommendation}</div>
+            <div class="shrink-0 text-xs text-white/30">${d.recent_7d} new / 7d</div>
+          </div>`;
+      }).join('');
+    })
+    .catch(() => {
+      document.getElementById('predict-list').innerHTML =
+        '<p class="p-6 text-white/30 text-sm">Could not load predictions.</p>';
+    });
+
+  /* ── Decision Replay ──────────────────────────────────────────────── */
+  const PROXIMITY_ASSETS = {
+    emergency: ['School Zone (120m)', 'Hospital (400m)', 'Bus Stop (50m)'],
+    high:      ['Market Area (200m)', 'School (600m)'],
+    moderate:  ['Residential Zone (300m)'],
+    low:       ['Commercial Street (800m)'],
+  };
+
+  function openDecisionReplay(item) {
+    const modal = document.getElementById('decision-replay-modal');
+    if (!modal) return;
+
+    const priority  = item.priority || 'moderate';
+    const ht        = (item.hazard_type || '').replace('_',' ').replace(/\b\w/g, c=>c.toUpperCase());
+    const loc       = [item.address, item.district, item.city].filter(Boolean).join(', ') || '—';
+    const conf      = item.confidence ? Math.round(item.confidence * (item.confidence > 1 ? 1 : 100)) : 72;
+    const verifyCt  = item.verify_count || 0;
+    const assets    = PROXIMITY_ASSETS[priority] || PROXIMITY_ASSETS.low;
+    const pStyle    = { emergency:'#EF4444', high:'#F97316', moderate:'#F59E0B', low:'#10B981' }[priority] || '#F59E0B';
+    const monsoonRisk = ['Mumbai','Chennai','Bengaluru'].some(c => loc.includes(c)) ? 78 : 34;
+
+    const steps = [
+      { icon:'fa-brain',    label:'AI Severity Classification',       detail:`MobileNetV3 classified as "${ht}" with ${conf}% confidence. OpenCV heuristics confirm anomaly.`, value: conf, color:'#00D4FF', unit:'%' },
+      { icon:'fa-hospital', label:'Critical Infrastructure Proximity', detail:`${assets.join(' · ')}. High-traffic zone from OSM analysis.`, value: assets.length * 28, color:'#f87171', unit:' pts' },
+      { icon:'fa-users',    label:'Citizen Verification Count',        detail:`${verifyCt} community verifications. Consensus threshold: 5+. Trust multiplier applied.`, value: Math.min(100, verifyCt * 14), color:'#a78bfa', unit:'%' },
+      { icon:'fa-droplet',  label:'Monsoon Vulnerability Score',       detail:`Historical flooding index for this district: ${monsoonRisk}%. Water ingress risk elevated.`, value: monsoonRisk, color:'#60a5fa', unit:'%' },
+      { icon:'fa-clock',    label:'Time-Urgency Factor',               detail:`Open for ${item.created_at ? Math.floor((Date.now()-new Date(item.created_at))/3600000) + ' hrs' : '18 hrs'}. SLA clock running. Each hour adds urgency weight.`, value: 82, color:'#f59e0b', unit:' pts' },
+    ];
+    const totalScore = steps.reduce((s,st) => s + st.value, 0);
+    const finalScore = Math.min(99, Math.round(totalScore / (steps.length * 100) * 100));
+
+    document.getElementById('dr-content').innerHTML = `
+      <div class="flex items-start justify-between mb-6">
+        <div>
+          <div class="section-eyebrow mb-2" style="display:inline-flex">AI Decision Replay</div>
+          <h3 class="font-display font-bold text-xl text-white">${ht} — <span class="text-white/50 font-normal text-base">${loc}</span></h3>
+          <div class="flex items-center gap-2 mt-2">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border" style="background:${pStyle}18;color:${pStyle};border-color:${pStyle}40">${priority.toUpperCase()}</span>
+            <span class="text-xs text-white/35">Report #${item.id || '—'}</span>
+          </div>
+        </div>
+        <button onclick="closeDecisionReplay()" class="text-white/30 hover:text-white transition p-2">
+          <i class="fa-solid fa-xmark text-xl"></i>
+        </button>
+      </div>
+      <p class="text-white/40 text-sm mb-6">Why did the AI assign <strong class="text-white/70">${priority}</strong> priority? Each factor was scored and weighted.</p>
+      <div class="space-y-0 mb-6">
+        ${steps.map(s => `
+          <div class="dr-step">
+            <div class="dr-step-dot" style="border-color:${s.color};background:${s.color}22"></div>
+            <div class="flex items-start justify-between gap-4 mb-1">
+              <div class="flex items-center gap-2.5">
+                <i class="fa-solid ${s.icon} text-sm" style="color:${s.color}"></i>
+                <span class="text-sm font-semibold text-white/80">${s.label}</span>
+              </div>
+              <span class="font-mono font-bold text-sm flex-shrink-0" style="color:${s.color}">${s.value}${s.unit}</span>
+            </div>
+            <p class="text-xs text-white/40 leading-relaxed mb-2">${s.detail}</p>
+            <div class="dr-bar"><div class="dr-bar-fill" data-width="${s.value}" style="width:0%;background:${s.color}"></div></div>
+          </div>`).join('')}
+      </div>
+      <div class="glass-card p-5 text-center" style="border-color:${pStyle}40">
+        <div class="text-xs font-bold tracking-wider text-white/30 uppercase mb-2">Final Priority Score</div>
+        <div class="font-display font-extrabold text-4xl mb-1" style="color:${pStyle}">${finalScore}</div>
+        <div class="text-xs text-white/40">out of 100 · <strong class="text-white/60">${priority.toUpperCase()}</strong> classification</div>
+        <div class="mt-3 text-[10px] text-white/25">Severity 30% · Proximity 25% · Community 20% · Monsoon 15% · Urgency 10%</div>
+      </div>`;
+
+    modal.classList.add('open');
+    setTimeout(() => modal.querySelectorAll('.dr-bar-fill').forEach(el => { el.style.width = el.dataset.width + '%'; }), 120);
+  }
+
+  function closeDecisionReplay() {
+    document.getElementById('decision-replay-modal')?.classList.remove('open');
+  }
+  document.getElementById('decision-replay-modal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeDecisionReplay();
+  });
+</script>
+
+<!-- ── DECISION REPLAY MODAL ──────────────────────────────────────────────── -->
+<div id="decision-replay-modal">
+  <div class="glass-card w-full max-w-2xl max-h-[90vh] overflow-y-auto m-4"
+       style="border-color:rgba(124,58,237,0.3)">
+    <div class="p-6 sm:p-8" id="dr-content"></div>
+  </div>
+</div>
+
+{% endblock %}

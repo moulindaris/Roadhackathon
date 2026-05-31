@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% block title %}Public Transparency Timeline — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<style>
+  /* ── Timeline track ──────────────────────────────────────────────── */
+  .tl-track {
+    position: relative;
+    padding-left: 2.5rem;
+  }
+  .tl-track::before {
+    content: '';
+    position: absolute;
+    left: 0.9rem;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: linear-gradient(180deg,rgba(0,212,255,0.4),rgba(124,58,237,0.2) 60%,transparent);
+  }
+
+  /* ── Commit node ─────────────────────────────────────────────────── */
+  .tl-node {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+  .tl-node-dot {
+    position: absolute;
+    left: -2.05rem;
+    top: 0.9rem;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid;
+    background: #07080F;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    font-size: 7px;
+  }
+
+  /* ── Commit card ─────────────────────────────────────────────────── */
+  .tl-card {
+    background: rgba(255,255,255,0.02);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 0.875rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0.75rem;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .tl-card:hover {
+    background: rgba(255,255,255,0.04);
+    border-color: rgba(0,212,255,0.2);
+  }
+  .tl-card.expanded { border-color: rgba(0,212,255,0.25); background: rgba(0,212,255,0.03); }
+
+  /* ── Hash chip ───────────────────────────────────────────────────── */
+  .hash-chip {
+    font-family: 'Courier New', monospace;
+    font-size: 0.65rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.3rem;
+    background: rgba(255,255,255,0.05);
+    color: rgba(255,255,255,0.35);
+    border: 1px solid rgba(255,255,255,0.08);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Action badge ────────────────────────────────────────────────── */
+  .action-badge {
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+  }
+
+  /* ── Expand panel ────────────────────────────────────────────────── */
+  .tl-expand {
+    display: none;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .tl-expand.open { display: block; }
+
+  /* ── Day group header ────────────────────────────────────────────── */
+  .day-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 1.5rem 0 0.75rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(255,255,255,0.25);
+  }
+  .day-header::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(255,255,255,0.06);
+  }
+
+  /* ── Filters ─────────────────────────────────────────────────────── */
+  .filter-btn {
+    font-size: 0.7rem;
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.4);
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+  }
+  .filter-btn.active, .filter-btn:hover {
+    border-color: rgba(0,212,255,0.4);
+    color: #00D4FF;
+    background: rgba(0,212,255,0.08);
+  }
+
+  /* ── Blockchain verify animation ─────────────────────────────────── */
+  @keyframes verifyPulse {
+    0%   { box-shadow: 0 0 0 0 rgba(0,212,255,0.4); }
+    70%  { box-shadow: 0 0 0 8px rgba(0,212,255,0); }
+    100% { box-shadow: 0 0 0 0 rgba(0,212,255,0); }
+  }
+  .verify-pulse { animation: verifyPulse 0.8s ease-out; }
+
+  .tl-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.65rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 0.4rem;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.07);
+    color: rgba(255,255,255,0.45);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.28"></div>
+    <div class="blob blob-2" style="opacity:0.08;width:500px;height:500px;top:-80px;right:-80px"></div>
+  </div>
+
+  <div class="relative max-w-7xl mx-auto px-6 py-12" style="z-index:1">
+
+    <!-- Header -->
+    <div class="text-center mb-12 reveal">
+      <div class="section-eyebrow">Blockchain-Anchored Public Record</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Public <span class="gradient-text">Transparency</span> Timeline
+      </h1>
+      <p class="text-white/50 text-lg max-w-xl mx-auto">
+        Every road hazard has a complete, immutable audit trail — from first detection to final repair. No hiding. No editing. No excuses.
+      </p>
+    </div>
+
+    <div class="grid lg:grid-cols-4 gap-8">
+
+      <!-- ── LEFT: Filters + Stats sidebar ─────────────────────────── -->
+      <div class="space-y-5">
+
+        <!-- Search -->
+        <div class="glass-card p-4 reveal">
+          <div class="relative">
+            <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-white/25 text-sm"></i>
+            <input id="tl-search" type="text" placeholder="Search road, district, hash…"
+                   oninput="filterTimeline()"
+                   class="w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-3 py-2.5 text-sm text-white placeholder-white/25 focus:outline-none focus:border-[#00D4FF]/40 transition">
+          </div>
+        </div>
+
+        <!-- Action filters -->
+        <div class="glass-card p-4 space-y-2 reveal">
+          <div class="text-xs font-bold tracking-wider text-white/25 uppercase mb-3">Filter by Action</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+            <button class="filter-btn" onclick="setFilter('reported',this)">Reported</button>
+            <button class="filter-btn" onclick="setFilter('verified',this)">Verified</button>
+            <button class="filter-btn" onclick="setFilter('escalated',this)">Escalated</button>
+            <button class="filter-btn" onclick="setFilter('assigned',this)">Assigned</button>
+            <button class="filter-btn" onclick="setFilter('repaired',this)">Repaired</button>
+            <button class="filter-btn" onclick="setFilter('audited',this)">Audited</button>
+            <button class="filter-btn" onclick="setFilter('flagged',this)">Flagged</button>
+          </div>
+        </div>
+
+        <!-- City filter -->
+        <div class="glass-card p-4 reveal">
+          <div class="text-xs font-bold tracking-wider text-white/25 uppercase mb-3">City</div>
+          <select id="tl-city" onchange="filterTimeline()"
+                  class="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/70 focus:outline-none">
+            <option value="">All Cities</option>
+            <option>Chennai</option>
+            <option>Bengaluru</option>
+            <option>Delhi</option>
+            <option>Mumbai</option>
+            <option>Hyderabad</option>
+          </select>
+        </div>
+
+        <!-- Live stats -->
+        <div class="glass-card p-4 space-y-3 reveal">
+          <div class="text-xs font-bold tracking-wider text-white/25 uppercase mb-1">Platform Stats</div>
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-white/40">Total commits</span>
+            <span class="text-sm font-bold text-[#00D4FF]" id="stat-total">2,847</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-white/40">Avg resolution</span>
+            <span class="text-sm font-bold text-green-400">4.2 days</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-white/40">Blockchain verified</span>
+            <span class="text-sm font-bold text-purple-400">100%</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-xs text-white/40">Corruption flags</span>
+            <span class="text-sm font-bold text-red-400">9 open</span>
+          </div>
+        </div>
+
+        <!-- Blockchain integrity -->
+        <div class="glass-card p-4 reveal" style="border-color:rgba(0,212,255,0.15)">
+          <div class="flex items-center gap-2 mb-3">
+            <i class="fa-solid fa-link text-[#00D4FF] text-xs"></i>
+            <span class="text-xs font-bold tracking-wider text-[#00D4FF] uppercase">Chain Integrity</span>
+          </div>
+          <div class="text-3xl font-display font-extrabold text-[#00D4FF] mb-1">✓ Valid</div>
+          <div class="text-xs text-white/35 mb-3">2,847 blocks · 0 tampering attempts</div>
+          <div class="hash-chip block text-center">Head: 3f8a2c1d…</div>
+        </div>
+      </div>
+
+      <!-- ── MAIN: Timeline ─────────────────────────────────────────── -->
+      <div class="lg:col-span-3">
+
+        <!-- Live indicator -->
+        <div class="flex items-center justify-between mb-6 reveal">
+          <div class="flex items-center gap-2">
+            <span class="pulse-dot"></span>
+            <span class="text-sm font-semibold text-white/70">Live Feed</span>
+            <span class="text-xs text-white/30">· auto-updating every 30s</span>
+          </div>
+          <div id="new-badge" class="hidden text-xs font-bold px-3 py-1 rounded-full cursor-pointer"
+               style="background:rgba(0,212,255,0.15);color:#00D4FF;border:1px solid rgba(0,212,255,0.3)"
+               onclick="scrollToTop()">
+            ↑ New commits
+          </div>
+        </div>
+
+        <!-- Timeline -->
+        <div id="tl-container" class="tl-track">
+          <!-- JS renders entries here -->
+        </div>
+
+        <!-- Load more -->
+        <div class="text-center mt-8">
+          <button onclick="loadMore()"
+                  class="btn-glass text-sm px-6 py-2.5">
+            <i class="fa-solid fa-clock-rotate-left mr-1.5"></i>Load Earlier Commits
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Action metadata ─────────────────────────────────────────────────── */
+const ACTION_META = {
+  reported:  { color:'#f59e0b', bg:'rgba(245,158,11,0.12)',  icon:'fa-triangle-exclamation', label:'REPORTED'  },
+  verified:  { color:'#10B981', bg:'rgba(16,185,129,0.12)',  icon:'fa-shield-check',          label:'VERIFIED'  },
+  escalated: { color:'#ef4444', bg:'rgba(239,68,68,0.12)',   icon:'fa-arrow-up-right-dots',   label:'ESCALATED' },
+  assigned:  { color:'#7c3aed', bg:'rgba(124,58,237,0.12)',  icon:'fa-user-tie',              label:'ASSIGNED'  },
+  repaired:  { color:'#00D4FF', bg:'rgba(0,212,255,0.12)',   icon:'fa-hammer',                label:'REPAIRED'  },
+  audited:   { color:'#a78bfa', bg:'rgba(167,139,250,0.12)', icon:'fa-link',                  label:'AUDITED'   },
+  flagged:   { color:'#ef4444', bg:'rgba(239,68,68,0.18)',   icon:'fa-flag',                  label:'FLAGGED'   },
+};
+
+/* ── Fake commit data ────────────────────────────────────────────────── */
+function randHash() {
+  return Array.from({length:8},()=>Math.floor(Math.random()*16).toString(16)).join('');
+}
+
+const COMMITS = [
+  { id:'c001', action:'repaired',  road:'Anna Salai, Chennai',       city:'Chennai',   time:'10:42 AM', date:'Today', who:'PWD Chennai · Contractor MH-PWD-0412', hash:'3a8f2c1d', hazard:'Pothole cluster (depth 8 cm)', detail:'Full-depth reclamation repair. 14m² patched. Contractor performance: 8.7/10. Citizen sign-off: 5/5.', conf:97, verifiers:12, sla:'On time', co2:'47 kg saved' },
+  { id:'c002', action:'audited',   road:'Anna Salai, Chennai',       city:'Chennai',   time:'10:38 AM', date:'Today', who:'Blockchain Oracle v1.0', hash:'9b3e7f2a', hazard:'Pothole cluster (depth 8 cm)', detail:'Chain verification complete. Previous hash: a4d2c8f1. No tampering detected. Repair cost ₹11.8L validated against market rate.', conf:100, verifiers:0, sla:null, co2:null },
+  { id:'c003', action:'verified',  road:'MG Road, Bengaluru',        city:'Bengaluru', time:'09:15 AM', date:'Today', who:'7 citizens · AI confidence 89%', hash:'a4d2c8f1', hazard:'Road subsidence (5 cm settlement)', detail:'Community consensus reached. 7 of 9 verifiers confirmed. Confidence boosted from 74% to 89% after on-site photos.', conf:89, verifiers:7, sla:null, co2:null },
+  { id:'c004', action:'reported',  road:'Rohini Sector 12, Delhi',   city:'Delhi',     time:'08:52 AM', date:'Today', who:'Citizen #RW-8812 · Mobile App', hash:'f1c7a3d9', hazard:'Waterlogging (knee-deep)', detail:'Monsoon waterlogging. 3 vehicles stranded. Accelerometer data from 4 vehicles confirms. Photo submitted.', conf:74, verifiers:4, sla:null, co2:null },
+  { id:'c005', action:'flagged',   road:'Outer Ring Road, Delhi',    city:'Delhi',     time:'08:11 AM', date:'Today', who:'Corruption AI Engine', hash:'e2b8f4a0', hazard:'Recurring repair anomaly', detail:'Same 220m stretch repaired 3× in 5 months by same contractor. Cost 4.8× market rate. Automatic investigation trigger sent to Vigilance Bureau.', conf:91, verifiers:0, sla:null, co2:null },
+  { id:'c006', action:'escalated', road:'NH-44 Kurnool Bypass',      city:'Hyderabad', time:'Yesterday', date:'Yesterday', who:'AI Priority Engine → District Collector', hash:'d3c9e5b1', hazard:'Structural crack (Category 3)', detail:'SLA breach detected — 14 days overdue. Auto-escalation to District Collector office. SMS + email sent to 3 officials.', conf:94, verifiers:3, sla:'BREACHED +14d', co2:null },
+  { id:'c007', action:'assigned',  road:'Bandra-Worli Sea Link Approach', city:'Mumbai', time:'Yesterday', date:'Yesterday', who:'SLA Engine → Contractor MW-BMC-0091', hash:'c4d0f6c2', hazard:'Pothole (depth 12 cm)', detail:'Work order issued. Budget: ₹8.2L. SLA: 7 days. Blockchain work order hash: 7a1f3b2e. Citizen monitors: 3 assigned.', conf:96, verifiers:9, sla:'7 days', co2:null },
+  { id:'c008', action:'repaired',  road:'Koramangala 5th Block, Bengaluru', city:'Bengaluru', time:'Yesterday', date:'Yesterday', who:'BBMP · Contractor BLR-PWD-0227', hash:'b5e1a7d3', hazard:'Storm drain blockage', detail:'Drain cleared. 18m² road surface resealed. Flood risk removed. Monsoon resilience score updated: +2.1.', conf:99, verifiers:11, sla:'On time', co2:'31 kg saved' },
+  { id:'c009', action:'verified',  road:'Anna Nagar, Chennai',       city:'Chennai',   time:'3 days ago', date:'3 days ago', who:'5 citizens · Camera AI 92%', hash:'a6f2b8e4', hazard:'Crack network (Level 2)', detail:'AI camera scan confirmed. 5 citizen photo uploads matched. Severity upgraded from Level 1 to Level 2 based on crack width > 4mm.', conf:92, verifiers:5, sla:null, co2:null },
+  { id:'c010', action:'reported',  road:'Jubilee Hills, Hyderabad',  city:'Hyderabad', time:'3 days ago', date:'3 days ago', who:'Citizen #RW-4491 · Voice Report (Telugu)', hash:'9c3d7f15', hazard:'Speed breaker damage', detail:'Voice report submitted in Telugu. Auto-translated. Speed breaker collapsed — metal spike exposed. 1 tyre blow-out reported.', conf:68, verifiers:1, sla:null, co2:null },
+  { id:'c011', action:'escalated', road:'NH-48 Gurgaon Stretch',     city:'Delhi',     time:'4 days ago', date:'4 days ago', who:'AI Priority Engine → NHAI', hash:'8d4e8026', hazard:'Pothole cluster (NHAI jurisdiction)', detail:'High-severity cluster on national highway. Jurisdiction: NHAI. Auto-routed to NHAI portal. CC: MoRTH nodal officer.', conf:88, verifiers:6, sla:'PENDING', co2:null },
+  { id:'c012', action:'audited',   road:'MG Road, Bengaluru',        city:'Bengaluru', time:'5 days ago', date:'5 days ago', who:'Blockchain Oracle v1.0', hash:'7e5f9137', hazard:'Road subsidence (historic)', detail:'30-day audit window closed. All 14 actions on this road verified. Zero discrepancies. Road DNA record updated.', conf:100, verifiers:0, sla:null, co2:null },
+];
+
+let activeFilter = 'all';
+let visibleCount = 8;
+
+/* ── Render ────────────────────────────────────────────────────────────── */
+function render() {
+  const container = document.getElementById('tl-container');
+  const searchVal = (document.getElementById('tl-search').value || '').toLowerCase();
+  const cityVal   = (document.getElementById('tl-city').value || '').toLowerCase();
+
+  let filtered = COMMITS.filter((c,i) => {
+    if (i >= visibleCount) return false;
+    if (activeFilter !== 'all' && c.action !== activeFilter) return false;
+    if (cityVal && !c.city.toLowerCase().includes(cityVal)) return false;
+    if (searchVal && !c.road.toLowerCase().includes(searchVal) &&
+        !c.hash.includes(searchVal) && !c.hazard.toLowerCase().includes(searchVal) &&
+        !c.who.toLowerCase().includes(searchVal)) return false;
+    return true;
+  });
+
+  let html = '';
+  let lastDate = '';
+
+  filtered.forEach(c => {
+    const m = ACTION_META[c.action];
+    if (c.date !== lastDate) {
+      lastDate = c.date;
+      html += `<div class="day-header">${c.date}</div>`;
+    }
+    html += `
+    <div class="tl-node" id="node-${c.id}">
+      <div class="tl-node-dot" style="border-color:${m.color};color:${m.color}">
+        <i class="fa-solid ${m.icon}"></i>
+      </div>
+      <div class="tl-card" onclick="toggleExpand('${c.id}')">
+        <div class="flex items-start justify-between gap-3 mb-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="action-badge" style="background:${m.bg};color:${m.color};border:1px solid ${m.color}30">${m.label}</span>
+            <span class="text-sm font-semibold text-white/80">${c.road}</span>
+          </div>
+          <span class="text-xs text-white/30 flex-shrink-0">${c.time}</span>
+        </div>
+        <div class="text-xs text-white/45 mb-2.5">${c.hazard}</div>
+        <div class="flex items-center flex-wrap gap-2">
+          <span class="hash-chip">${c.hash}</span>
+          <span class="tl-stat-chip"><i class="fa-solid fa-user text-[9px]"></i>${c.who.split('·')[0].trim()}</span>
+          ${c.conf ? `<span class="tl-stat-chip"><i class="fa-solid fa-brain text-[9px]" style="color:${m.color}"></i>${c.conf}% conf.</span>` : ''}
+          ${c.verifiers ? `<span class="tl-stat-chip"><i class="fa-solid fa-users text-[9px]"></i>${c.verifiers} verify</span>` : ''}
+          ${c.sla ? `<span class="tl-stat-chip ${c.sla.startsWith('BREACHED')?'text-red-400':''}"><i class="fa-solid fa-clock text-[9px]"></i>SLA: ${c.sla}</span>` : ''}
+        </div>
+
+        <!-- Expand panel -->
+        <div class="tl-expand" id="expand-${c.id}">
+          <div class="text-sm text-white/60 leading-relaxed mb-3">${c.detail}</div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <button onclick="verifyOnChain('${c.id}','${c.hash}',event)"
+                    class="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-white/40 hover:text-[#00D4FF] hover:border-[#00D4FF]/30 transition flex items-center gap-1.5" id="verify-btn-${c.id}">
+              <i class="fa-solid fa-link text-[10px]"></i>Verify on chain
+            </button>
+            ${c.co2 ? `<span class="tl-stat-chip text-green-400"><i class="fa-solid fa-leaf text-[9px]"></i>${c.co2}</span>` : ''}
+            ${c.action === 'flagged' ? `<span class="tl-stat-chip text-red-400"><i class="fa-solid fa-magnifying-glass-chart text-[9px]"></i>Investigation open</span>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  });
+
+  if (!filtered.length) {
+    html = '<div class="text-center py-16 text-white/30"><i class="fa-solid fa-search text-2xl mb-3 block"></i>No matching commits found.</div>';
+  }
+  container.innerHTML = html;
+}
+
+/* ── Toggle expand ───────────────────────────────────────────────────── */
+function toggleExpand(id) {
+  const panel = document.getElementById('expand-'+id);
+  const card  = panel?.closest('.tl-card');
+  if (!panel) return;
+  const isOpen = panel.classList.contains('open');
+  document.querySelectorAll('.tl-expand.open').forEach(p => {
+    p.classList.remove('open');
+    p.closest('.tl-card')?.classList.remove('expanded');
+  });
+  if (!isOpen) {
+    panel.classList.add('open');
+    card?.classList.add('expanded');
+  }
+}
+
+/* ── Chain verify animation ──────────────────────────────────────────── */
+function verifyOnChain(id, hash, evt) {
+  evt.stopPropagation();
+  const btn = document.getElementById('verify-btn-'+id);
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px]"></i>Verifying…';
+  setTimeout(() => {
+    btn.innerHTML = `<i class="fa-solid fa-check text-[10px]" style="color:#10B981"></i>Valid · ${hash}`;
+    btn.style.color = '#10B981';
+    btn.style.borderColor = 'rgba(16,185,129,0.3)';
+    btn.classList.add('verify-pulse');
+  }, 900);
+}
+
+/* ── Filters ─────────────────────────────────────────────────────────── */
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+function filterTimeline() { render(); }
+
+function loadMore() {
+  visibleCount = Math.min(COMMITS.length, visibleCount + 4);
+  render();
+}
+
+function scrollToTop() {
+  window.scrollTo({top:0, behavior:'smooth'});
+  document.getElementById('new-badge').classList.add('hidden');
+}
+
+/* ── Simulate live feed ──────────────────────────────────────────────── */
+let liveTimer = setInterval(() => {
+  document.getElementById('new-badge').classList.remove('hidden');
+}, 30000);
+
+/* ── Init ─────────────────────────────────────────────────────────────── */
+render();
+
+/* ── Scroll reveal ────────────────────────────────────────────────────── */
+(function(){
+  if(!('IntersectionObserver' in window)){
+    document.querySelectorAll('.reveal').forEach(el=>el.classList.add('visible'));
+    return;
+  }
+  const io=new IntersectionObserver(entries=>{
+    entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target);}});
+  },{threshold:0.1});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+})();
+</script>
+{% endblock %}

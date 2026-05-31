@@ -1,0 +1,734 @@
+{% extends "base.html" %}
+{% block title %}Time Travel Mode — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<style>
+  /* ── Road canvas ─────────────────────────────────────────────────── */
+  #road-stage {
+    position: relative;
+    width: 100%;
+    height: 340px;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    background: #0a0b14;
+    border: 1px solid rgba(255,255,255,0.07);
+  }
+  #road-canvas { width: 100%; height: 100%; display: block; }
+
+  /* ── Slider ──────────────────────────────────────────────────────── */
+  #tt-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 9999px;
+    outline: none;
+    cursor: pointer;
+    background: linear-gradient(90deg,
+      #10B981 0%,
+      #f59e0b 40%,
+      #ef4444 70%,
+      #7c3aed 85%,
+      #00D4FF 100%);
+  }
+  #tt-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    border: 3px solid #00D4FF;
+    box-shadow: 0 0 12px rgba(0,212,255,0.6);
+    cursor: grab;
+    transition: box-shadow 0.2s;
+  }
+  #tt-slider::-webkit-slider-thumb:active { cursor: grabbing; box-shadow: 0 0 20px rgba(0,212,255,0.9); }
+
+  /* ── State labels ─────────────────────────────────────────────────── */
+  .tt-phase {
+    flex: 1;
+    text-align: center;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.3rem 0.2rem;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tt-phase.active { background: rgba(255,255,255,0.1); }
+
+  /* ── Metric card ─────────────────────────────────────────────────── */
+  .tt-metric {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 0.75rem;
+    padding: 1rem;
+    text-align: center;
+    transition: all 0.4s ease;
+  }
+  .tt-metric-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 800;
+    font-size: 1.6rem;
+    line-height: 1;
+    margin-bottom: 0.25rem;
+    transition: color 0.4s ease;
+  }
+  .tt-metric-label { font-size: 0.65rem; color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* ── Timeline strip ────────────────────────────────────────────────── */
+  .tt-event {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    transition: opacity 0.4s ease;
+  }
+  .tt-event.future { opacity: 0.25; }
+  .tt-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+  }
+
+  /* ── Road crack SVG filter ────────────────────────────────────────── */
+  @keyframes scanAnim {
+    0%   { transform: translateY(-100%); }
+    100% { transform: translateY(100%); }
+  }
+  #scan-bar {
+    position: absolute;
+    left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg,transparent,rgba(0,212,255,0.7),transparent);
+    top: 0;
+    animation: scanAnim 2s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes rqiPop { 0%{transform:scale(1)} 50%{transform:scale(1.15)} 100%{transform:scale(1)} }
+  .rqi-pop { animation: rqiPop 0.35s ease; }
+
+  /* ── play button ─────────────────────────────────────────────────── */
+  #auto-play-btn.playing { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.3); color: #f87171; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.3"></div>
+    <div class="blob blob-1" style="opacity:0.1;width:600px;height:600px;top:-100px;left:-100px"></div>
+    <div class="blob blob-2" style="opacity:0.08;width:500px;height:500px;bottom:-100px;right:-100px"></div>
+  </div>
+
+  <div class="relative max-w-7xl mx-auto px-6 py-12" style="z-index:1">
+
+    <!-- Header -->
+    <div class="text-center mb-12 reveal">
+      <div class="section-eyebrow">Predictive Infrastructure AI</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Road <span class="gradient-text">Time Travel</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-xl mx-auto">
+        Drag the slider to watch a road deteriorate from perfect condition to critical failure — then see AI-driven repair bring it back.
+      </p>
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-8 items-start">
+
+      <!-- ── LEFT: Stage + Slider ────────────────────────────────────── -->
+      <div class="lg:col-span-2 space-y-6">
+
+        <!-- Road canvas -->
+        <div id="road-stage" class="reveal">
+          <canvas id="road-canvas"></canvas>
+          <div id="scan-bar"></div>
+          <!-- Overlay label -->
+          <div class="absolute top-4 left-4 flex items-center gap-2">
+            <div id="phase-badge" class="text-xs font-bold px-3 py-1 rounded-full" style="background:rgba(16,185,129,0.2);color:#10B981;border:1px solid rgba(16,185,129,0.3)">HEALTHY</div>
+            <div id="phase-year" class="text-xs text-white/40 font-mono">Month 0</div>
+          </div>
+          <!-- RQI ring -->
+          <div class="absolute top-4 right-4 text-center">
+            <div class="text-xs text-white/30 mb-1">RQI</div>
+            <div id="rqi-big" class="font-display font-extrabold text-3xl" style="color:#10B981">9.8</div>
+          </div>
+        </div>
+
+        <!-- Slider -->
+        <div class="glass-card p-6 reveal">
+          <div class="flex items-center justify-between mb-4">
+            <span class="text-sm font-semibold text-white/60">Road Condition Timeline</span>
+            <div class="flex gap-2">
+              <button id="auto-play-btn" onclick="toggleAutoPlay()"
+                      class="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-white/50 hover:text-white transition-all flex items-center gap-1.5">
+                <i class="fa-solid fa-play text-[10px]"></i> Auto-Play
+              </button>
+              <button onclick="resetSlider()"
+                      class="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-white/50 hover:text-white transition">
+                <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset
+              </button>
+            </div>
+          </div>
+
+          <input type="range" id="tt-slider" min="0" max="500" value="0"
+                 oninput="updateState(this.value)" class="mb-5"/>
+
+          <!-- Phase labels -->
+          <div class="flex gap-1">
+            <div class="tt-phase active" style="color:#10B981" onclick="jumpTo(0)" id="lbl-0">Healthy</div>
+            <div class="tt-phase" style="color:#84cc16" onclick="jumpTo(100)" id="lbl-1">Cracks</div>
+            <div class="tt-phase" style="color:#f59e0b" onclick="jumpTo(200)" id="lbl-2">Potholes</div>
+            <div class="tt-phase" style="color:#ef4444" onclick="jumpTo(300)" id="lbl-3">Critical</div>
+            <div class="tt-phase" style="color:#7c3aed" onclick="jumpTo(400)" id="lbl-4">Repair</div>
+            <div class="tt-phase" style="color:#00D4FF" onclick="jumpTo(500)" id="lbl-5">Recovery</div>
+          </div>
+        </div>
+
+        <!-- Metrics row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 reveal">
+          <div class="tt-metric">
+            <div class="tt-metric-value" id="m-hazards" style="color:#10B981">0</div>
+            <div class="tt-metric-label">Active Hazards</div>
+          </div>
+          <div class="tt-metric">
+            <div class="tt-metric-value" id="m-risk" style="color:#10B981">2%</div>
+            <div class="tt-metric-label">Accident Risk</div>
+          </div>
+          <div class="tt-metric">
+            <div class="tt-metric-value" id="m-cost" style="color:#10B981">₹0</div>
+            <div class="tt-metric-label">Repair Cost Est.</div>
+          </div>
+          <div class="tt-metric">
+            <div class="tt-metric-value" id="m-co2" style="color:#10B981">0t</div>
+            <div class="tt-metric-label">CO₂ Saved (repair avoided)</div>
+          </div>
+        </div>
+
+        <!-- AI Prediction card -->
+        <div id="ai-prediction" class="glass-card p-5 reveal" style="border-color:rgba(0,212,255,0.15)">
+          <div class="flex items-start gap-3">
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:rgba(0,212,255,0.1)">
+              <i class="fa-solid fa-brain text-[#00D4FF] text-sm"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-[#00D4FF] tracking-wider uppercase mb-1">AI Prediction Engine</div>
+              <div id="ai-text" class="text-sm text-white/70 leading-relaxed">
+                Road surface is in excellent condition. No intervention required. Predicted lifespan: 8–10 years.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── RIGHT: Event timeline ───────────────────────────────────── -->
+      <div class="space-y-6">
+
+        <!-- Phase description -->
+        <div id="phase-card" class="glass-card p-5 reveal" style="border-color:rgba(16,185,129,0.2)">
+          <div id="phase-icon" class="text-3xl mb-3">🛣️</div>
+          <div id="phase-title" class="font-display font-bold text-lg text-white mb-2">Pristine Surface</div>
+          <div id="phase-desc" class="text-sm text-white/50 leading-relaxed">
+            Freshly laid asphalt. No cracks, no defects. Water runs off cleanly. Skid resistance optimal. Expected service life: 10 years under normal traffic.
+          </div>
+        </div>
+
+        <!-- Road event log -->
+        <div class="glass-card p-5 reveal">
+          <div class="text-xs font-bold tracking-wider text-white/30 uppercase mb-4">Road Event Log</div>
+          <div id="event-log" class="space-y-0">
+            <div class="tt-event" id="ev-0" data-phase="0">
+              <div class="tt-dot" style="background:#10B981"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 0 — Road Commissioned</div>
+                <div class="text-xs text-white/35 mt-0.5">New asphalt. RQI 9.8. Zero hazards logged.</div>
+              </div>
+            </div>
+            <div class="tt-event future" id="ev-1" data-phase="1">
+              <div class="tt-dot" style="background:#84cc16"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 8 — Hairline Cracks Detected</div>
+                <div class="text-xs text-white/35 mt-0.5">AI flags 3 micro-fractures. Thermal stress + heavy vehicles. RQI drops to 7.4.</div>
+              </div>
+            </div>
+            <div class="tt-event future" id="ev-2" data-phase="2">
+              <div class="tt-dot" style="background:#f59e0b"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 18 — First Pothole Cluster</div>
+                <div class="text-xs text-white/35 mt-0.5">12 potholes. 3 citizen reports. 1 minor accident logged. RQI 5.1.</div>
+              </div>
+            </div>
+            <div class="tt-event future" id="ev-3" data-phase="3">
+              <div class="tt-dot" style="background:#ef4444"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 26 — Critical Failure Zone</div>
+                <div class="text-xs text-white/35 mt-0.5">Emergency flagged. 2 accidents. Sensor vibration spike 8.2g. RQI 2.3.</div>
+              </div>
+            </div>
+            <div class="tt-event future" id="ev-4" data-phase="4">
+              <div class="tt-dot" style="background:#7c3aed"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 28 — AI-Prioritised Repair</div>
+                <div class="text-xs text-white/35 mt-0.5">Contractor assigned via SLA engine. Blockchain work order issued. ₹12L budget.</div>
+              </div>
+            </div>
+            <div class="tt-event future" id="ev-5" data-phase="5">
+              <div class="tt-dot" style="background:#00D4FF"></div>
+              <div>
+                <div class="text-xs font-semibold text-white/70">Month 30 — Full Recovery</div>
+                <div class="text-xs text-white/35 mt-0.5">RQI restored to 9.1. Blockchain audit complete. 47kg CO₂ saved vs emergency patch.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Counterfactual -->
+        <div id="cf-card" class="glass-card p-5 reveal" style="display:none;border-color:rgba(239,68,68,0.2)">
+          <div class="text-xs font-bold tracking-wider text-red-400 uppercase mb-3">Without RoadWatch AI</div>
+          <div id="cf-text" class="text-sm text-white/50 leading-relaxed"></div>
+        </div>
+
+        <!-- CTA -->
+        <div class="glass-card p-5 text-center reveal">
+          <div class="text-xs text-white/30 mb-3">Want to see this live?</div>
+          <a href="/simulation" class="btn-primary text-xs px-5 py-2.5 inline-flex items-center gap-2">
+            <i class="fa-solid fa-play"></i>Run Live Simulation
+          </a>
+          <a href="/road-dna" class="btn-glass text-xs px-5 py-2.5 inline-flex items-center gap-2 mt-2">
+            <i class="fa-solid fa-dna"></i>View Road DNA
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Phase data ─────────────────────────────────────────────────────── */
+const PHASES = [
+  {
+    id: 0, label: 'Healthy', month: 'Month 0',
+    rqi: 9.8, rqiColor: '#10B981',
+    hazards: 0, risk: '2%', cost: '₹0', co2: '0t',
+    mColors: ['#10B981','#10B981','#10B981','#10B981'],
+    badgeColor: 'rgba(16,185,129,0.2)', badgeBorder: 'rgba(16,185,129,0.3)', badgeText: '#10B981',
+    badgeLabel: 'HEALTHY',
+    icon: '🛣️',
+    title: 'Pristine Surface',
+    desc: 'Freshly laid asphalt. No cracks, no defects. Water runs off cleanly. Skid resistance optimal. Expected service life: 10 years.',
+    ai: 'Road surface is in excellent condition. No intervention required. Predicted lifespan: 8–10 years.',
+    cf: null,
+    cardBorder: 'rgba(16,185,129,0.2)',
+    cracks: 0, potholes: 0, severity: 0,
+  },
+  {
+    id: 1, label: 'Cracks', month: 'Month 8',
+    rqi: 7.4, rqiColor: '#84cc16',
+    hazards: 3, risk: '8%', cost: '₹45K', co2: '2.1t',
+    mColors: ['#84cc16','#84cc16','#84cc16','#10B981'],
+    badgeColor: 'rgba(132,204,22,0.15)', badgeBorder: 'rgba(132,204,22,0.3)', badgeText: '#84cc16',
+    badgeLabel: 'HAIRLINE CRACKS',
+    icon: '🔍',
+    title: 'Thermal Stress Fractures',
+    desc: 'Hairline cracks appear under thermal expansion. Not yet dangerous, but water ingress begins. Early intervention costs 90% less than emergency repair.',
+    ai: 'Early-stage surface fatigue detected. 3 micro-fracture zones identified. Recommend sealant within 30 days to prevent water ingress. Cost: ₹45K vs ₹12L emergency repair later.',
+    cf: 'Without early AI detection, these micro-fractures go unnoticed until they widen. Water ingress accelerates degradation 4× — turning a ₹45K fix into a ₹12L emergency job in 6 months.',
+    cardBorder: 'rgba(132,204,22,0.2)',
+    cracks: 8, potholes: 0, severity: 1,
+  },
+  {
+    id: 2, label: 'Potholes', month: 'Month 18',
+    rqi: 5.1, rqiColor: '#f59e0b',
+    hazards: 12, risk: '31%', cost: '₹3.2L', co2: '8.7t',
+    mColors: ['#f59e0b','#f59e0b','#f59e0b','#84cc16'],
+    badgeColor: 'rgba(245,158,11,0.15)', badgeBorder: 'rgba(245,158,11,0.3)', badgeText: '#f59e0b',
+    badgeLabel: 'POTHOLE CLUSTER',
+    icon: '🕳️',
+    title: 'Active Pothole Cluster',
+    desc: '12 potholes active. 3 citizen reports verified. 1 minor accident logged. Suspension damage to passing vehicles accumulating. RQI degrading fast.',
+    ai: 'Pothole cluster detected — 12 active defects, avg depth 6.4 cm. Accident probability 31%. Recommend immediate patch within 7 days. Without action, expect 2–3 accidents within 90 days.',
+    cf: 'Without sensor-based early warnings, the first pothole went unpatched for 4 months. It grew into a cluster of 12. Vehicle suspension damage claims totalled ₹8.4L — 2.6× the actual repair cost.',
+    cardBorder: 'rgba(245,158,11,0.2)',
+    cracks: 18, potholes: 5, severity: 2,
+  },
+  {
+    id: 3, label: 'Critical', month: 'Month 26',
+    rqi: 2.3, rqiColor: '#ef4444',
+    hazards: 31, risk: '78%', cost: '₹18L', co2: '22t',
+    mColors: ['#ef4444','#ef4444','#ef4444','#f59e0b'],
+    badgeColor: 'rgba(239,68,68,0.2)', badgeBorder: 'rgba(239,68,68,0.35)', badgeText: '#ef4444',
+    badgeLabel: 'CRITICAL FAILURE',
+    icon: '🚨',
+    title: 'Emergency Zone',
+    desc: 'Structural failure imminent. 2 accidents recorded. Sensor vibration spikes to 8.2g (danger threshold: 3g). Road closed by AI emergency protocol.',
+    ai: '⚠ EMERGENCY: RQI 2.3 — below safe threshold. Vibration anomaly 8.2g. 2 accidents in 30 days. Automatic escalation to District Collector. Emergency repair order issued via blockchain. Estimated cost: ₹18 lakh.',
+    cf: 'Without AI escalation, this road remained open for 14 more days. A school bus accident caused 6 injuries. Investigation revealed the hazard was reported twice but lost in manual queues. ₹62L in liability.',
+    cardBorder: 'rgba(239,68,68,0.25)',
+    cracks: 28, potholes: 14, severity: 4,
+  },
+  {
+    id: 4, label: 'Repair', month: 'Month 28',
+    rqi: 4.8, rqiColor: '#7c3aed',
+    hazards: 6, risk: '18%', cost: '₹12L', co2: '14t',
+    mColors: ['#7c3aed','#7c3aed','#7c3aed','#7c3aed'],
+    badgeColor: 'rgba(124,58,237,0.2)', badgeBorder: 'rgba(124,58,237,0.35)', badgeText: '#a78bfa',
+    badgeLabel: 'REPAIR IN PROGRESS',
+    icon: '🚧',
+    title: 'AI-Prioritised Repair',
+    desc: 'Contractor mobilised via SLA engine. Blockchain work order issued. Progress tracked in real-time. Citizen verification active.',
+    ai: 'Repair in progress. Contractor ID: MH-PWD-0412. Work order hash: 3a8f2d... Estimated completion: 5 days. 3 citizen verifiers monitoring. RQI recovering.',
+    cf: null,
+    cardBorder: 'rgba(124,58,237,0.2)',
+    cracks: 12, potholes: 6, severity: 2,
+  },
+  {
+    id: 5, label: 'Recovery', month: 'Month 30',
+    rqi: 9.1, rqiColor: '#00D4FF',
+    hazards: 0, risk: '3%', cost: '₹12L (done)', co2: '47t',
+    mColors: ['#00D4FF','#10B981','#10B981','#10B981'],
+    badgeColor: 'rgba(0,212,255,0.15)', badgeBorder: 'rgba(0,212,255,0.3)', badgeText: '#00D4FF',
+    badgeLabel: 'RECOVERED',
+    icon: '✅',
+    title: 'Full Recovery — Road DNA Updated',
+    desc: 'Road restored to near-pristine condition. Blockchain audit trail complete. Road DNA updated with repair history. Contractor performance scored.',
+    ai: 'Recovery complete. RQI 9.1. All hazards resolved. Blockchain audit: 47 entries. Contractor score updated: 8.7/10. CO₂ savings vs emergency patch: 47 kg. Predicted next intervention: Month 60+.',
+    cf: null,
+    cardBorder: 'rgba(0,212,255,0.2)',
+    cracks: 0, potholes: 0, severity: 0,
+  },
+];
+
+let currentPhase = 0;
+let autoPlayTimer = null;
+let isPlaying = false;
+
+/* ── Canvas setup ────────────────────────────────────────────────────── */
+const canvas = document.getElementById('road-canvas');
+const ctx    = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const stage = document.getElementById('road-stage');
+  canvas.width  = stage.offsetWidth;
+  canvas.height = stage.offsetHeight;
+  drawRoad(currentPhase, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+function lerpColor(a, b, t) {
+  const hex = s => parseInt(s.slice(1),16);
+  const ar = (hex(a)>>16)&0xff, ag=(hex(a)>>8)&0xff, ab=hex(a)&0xff;
+  const br = (hex(b)>>16)&0xff, bg=(hex(b)>>8)&0xff, bb=hex(b)&0xff;
+  const r = Math.round(ar+(br-ar)*t);
+  const g = Math.round(ag+(bg-ag)*t);
+  const bv = Math.round(ab+(bb-ab)*t);
+  return `#${((1<<24)|(r<<16)|(g<<8)|bv).toString(16).slice(1)}`;
+}
+
+/* ── Draw road ────────────────────────────────────────────────────────── */
+function drawRoad(phaseIdx, sliderFrac) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  const p = PHASES[phaseIdx];
+  const severity = p.severity;
+
+  /* Sky/ground gradient */
+  const sky = ctx.createLinearGradient(0,0,0,H*0.45);
+  sky.addColorStop(0, '#07080F');
+  sky.addColorStop(1, '#0d1020');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,W,H*0.45);
+
+  /* Ground */
+  const grd = ctx.createLinearGradient(0,H*0.45,0,H);
+  grd.addColorStop(0,'#181a28');
+  grd.addColorStop(1,'#0a0b14');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0,H*0.45,W,H*0.55);
+
+  /* Horizon glow */
+  const hgl = ctx.createRadialGradient(W/2,H*0.45,0,W/2,H*0.45,W*0.6);
+  const hc = severity>=3?'rgba(239,68,68,0.07)':severity>=2?'rgba(245,158,11,0.06)':'rgba(0,212,255,0.05)';
+  hgl.addColorStop(0,hc);
+  hgl.addColorStop(1,'transparent');
+  ctx.fillStyle=hgl;
+  ctx.fillRect(0,0,W,H);
+
+  /* Road perspective trapezoid */
+  const roadColor = severity>=4?'#1a0a0a':severity>=3?'#1a0f0a':severity>=2?'#151208':'#111320';
+  ctx.beginPath();
+  ctx.moveTo(W*0.1, H);
+  ctx.lineTo(W*0.9, H);
+  ctx.lineTo(W*0.58, H*0.44);
+  ctx.lineTo(W*0.42, H*0.44);
+  ctx.closePath();
+  ctx.fillStyle = roadColor;
+  ctx.fill();
+
+  /* Road surface gradient overlay */
+  const surf = ctx.createLinearGradient(0, H*0.44, 0, H);
+  surf.addColorStop(0,'rgba(255,255,255,0.02)');
+  surf.addColorStop(0.3,'rgba(255,255,255,0.01)');
+  surf.addColorStop(1,'rgba(0,0,0,0.3)');
+  ctx.fillStyle=surf;
+  ctx.beginPath();
+  ctx.moveTo(W*0.1,H);ctx.lineTo(W*0.9,H);
+  ctx.lineTo(W*0.58,H*0.44);ctx.lineTo(W*0.42,H*0.44);ctx.closePath();
+  ctx.fill();
+
+  /* Center dashes */
+  const dashCount = 6;
+  for (let i=0;i<dashCount;i++) {
+    const t = i/dashCount;
+    const x1 = W*0.42 + (W*0.5-W*0.42)*(1-t), y1 = H*0.44 + (H-H*0.44)*(1-t);
+    const x2 = W*0.42 + (W*0.5-W*0.42)*(1-(t+0.06)), y2 = H*0.44 + (H-H*0.44)*(1-(t+0.06));
+    const w = 2 + 8*t;
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+    ctx.lineWidth = w;
+    ctx.strokeStyle = `rgba(255,220,80,${0.25+t*0.3})`;
+    ctx.stroke();
+  }
+
+  /* Cracks */
+  if (p.cracks > 0) {
+    const seed = 42;
+    for (let i=0;i<p.cracks;i++) {
+      const fx = 0.15+Math.sin(i*seed+1)*0.35;
+      const fy = 0.5+Math.cos(i*seed+2)*0.35;
+      const cx = W*(0.1+(0.8*fx));
+      const cy = H*(0.5+(0.5*fy));
+      const len = 15+Math.sin(i*seed+3)*20;
+      const angle = Math.sin(i*seed+4)*Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(cx,cy);
+      ctx.lineTo(cx+Math.cos(angle)*len,cy+Math.sin(angle)*len);
+      if (Math.random()>0.5) {
+        ctx.lineTo(cx+Math.cos(angle+0.6)*len*0.5,cy+Math.sin(angle+0.6)*len*0.5);
+      }
+      ctx.lineWidth = 1+severity*0.5;
+      ctx.strokeStyle = `rgba(180,160,140,${0.3+severity*0.1})`;
+      ctx.stroke();
+    }
+  }
+
+  /* Potholes */
+  if (p.potholes > 0) {
+    for (let i=0;i<p.potholes;i++) {
+      const fx = 0.2+Math.sin(i*17+7)*0.3;
+      const fy = 0.5+Math.cos(i*17+9)*0.35;
+      const px = W*(0.12+(0.76*fx));
+      const py = H*(0.52+(0.44*fy));
+      const r = 8+Math.sin(i*17)*6;
+      const grad = ctx.createRadialGradient(px,py,0,px,py,r);
+      grad.addColorStop(0,'rgba(0,0,0,0.9)');
+      grad.addColorStop(0.6,'rgba(30,20,15,0.8)');
+      grad.addColorStop(1,'rgba(60,40,30,0)');
+      ctx.beginPath();
+      ctx.ellipse(px,py,r,r*0.7,0,0,Math.PI*2);
+      ctx.fillStyle=grad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(px,py,r,r*0.7,0,0,Math.PI*2);
+      ctx.strokeStyle='rgba(239,68,68,0.3)';
+      ctx.lineWidth=1;
+      ctx.stroke();
+    }
+  }
+
+  /* Emergency overlay */
+  if (severity>=4) {
+    ctx.fillStyle='rgba(239,68,68,0.06)';
+    ctx.fillRect(0,0,W,H);
+    /* warning tape effect */
+    for (let i=-W;i<W+H;i+=40) {
+      ctx.beginPath();
+      ctx.moveTo(i,0);ctx.lineTo(i+20,0);
+      ctx.lineTo(i+20+H,H);ctx.lineTo(i+H,H);
+      ctx.fillStyle='rgba(239,68,68,0.03)';
+      ctx.fill();
+    }
+  }
+
+  /* Repair overlay */
+  if (phaseIdx===4) {
+    ctx.fillStyle='rgba(124,58,237,0.04)';
+    ctx.fillRect(0,0,W,H);
+    /* construction marks */
+    for (let i=0;i<8;i++) {
+      const bx = W*(0.15+i*0.1);
+      const by = H*(0.6+Math.sin(i)*0.12);
+      ctx.fillStyle='rgba(245,158,11,0.7)';
+      ctx.fillRect(bx-2,by-12,4,24);
+      ctx.fillStyle='rgba(0,0,0,0.7)';
+      ctx.fillRect(bx-2,by-6,4,6);
+    }
+  }
+
+  /* Recovery glow */
+  if (phaseIdx===5) {
+    const rg = ctx.createRadialGradient(W/2,H*0.7,0,W/2,H*0.7,W*0.4);
+    rg.addColorStop(0,'rgba(0,212,255,0.07)');
+    rg.addColorStop(1,'transparent');
+    ctx.fillStyle=rg;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  /* Buildings / skyline silhouette */
+  ctx.fillStyle='rgba(255,255,255,0.03)';
+  const buildings = [
+    [0.05,0.42,0.06,0.12],[0.12,0.38,0.04,0.16],[0.18,0.40,0.05,0.14],
+    [0.72,0.39,0.05,0.15],[0.78,0.36,0.04,0.18],[0.85,0.40,0.07,0.14],
+  ];
+  buildings.forEach(([x,y,w,h])=>{
+    ctx.fillRect(W*x,H*y,W*w,H*h);
+  });
+
+  /* Foreground kerb lines */
+  ctx.beginPath();
+  ctx.moveTo(W*0.1,H);ctx.lineTo(W*0.42,H*0.44);
+  ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(W*0.9,H);ctx.lineTo(W*0.58,H*0.44);
+  ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.stroke();
+}
+
+/* ── Slider logic ────────────────────────────────────────────────────── */
+let lastPhase = -1;
+
+function updateState(val) {
+  const v = parseInt(val);
+  const phaseIdx = Math.min(5, Math.floor(v / (500/5.9)));
+  currentPhase = phaseIdx;
+
+  if (phaseIdx !== lastPhase) {
+    lastPhase = phaseIdx;
+    applyPhase(phaseIdx);
+  }
+
+  /* partial draw for smooth transitions */
+  drawRoad(phaseIdx, (v % 100) / 100);
+}
+
+function applyPhase(idx) {
+  const p = PHASES[idx];
+
+  /* badge */
+  const badge = document.getElementById('phase-badge');
+  badge.textContent = p.badgeLabel;
+  badge.style.background = p.badgeColor;
+  badge.style.borderColor = p.badgeBorder;
+  badge.style.color = p.badgeText;
+  document.getElementById('phase-year').textContent = p.month;
+
+  /* RQI */
+  const rqiEl = document.getElementById('rqi-big');
+  rqiEl.textContent = p.rqi.toFixed(1);
+  rqiEl.style.color = p.rqiColor;
+  rqiEl.classList.remove('rqi-pop');
+  void rqiEl.offsetWidth;
+  rqiEl.classList.add('rqi-pop');
+
+  /* metrics */
+  document.getElementById('m-hazards').textContent = p.hazards;
+  document.getElementById('m-hazards').style.color = p.mColors[0];
+  document.getElementById('m-risk').textContent = p.risk;
+  document.getElementById('m-risk').style.color = p.mColors[1];
+  document.getElementById('m-cost').textContent = p.cost;
+  document.getElementById('m-cost').style.color = p.mColors[2];
+  document.getElementById('m-co2').textContent = p.co2;
+  document.getElementById('m-co2').style.color = p.mColors[3];
+
+  /* phase card */
+  document.getElementById('phase-icon').textContent = p.icon;
+  document.getElementById('phase-title').textContent = p.title;
+  document.getElementById('phase-desc').textContent = p.desc;
+  document.getElementById('phase-card').style.borderColor = p.cardBorder;
+
+  /* AI prediction */
+  document.getElementById('ai-text').textContent = p.ai;
+  document.getElementById('ai-prediction').style.borderColor = p.badgeBorder;
+
+  /* counterfactual */
+  const cfCard = document.getElementById('cf-card');
+  if (p.cf) {
+    cfCard.style.display = 'block';
+    document.getElementById('cf-text').textContent = p.cf;
+  } else {
+    cfCard.style.display = 'none';
+  }
+
+  /* event log */
+  for (let i=0;i<6;i++) {
+    const ev = document.getElementById('ev-'+i);
+    if (ev) {
+      ev.classList.toggle('future', i > idx);
+    }
+  }
+
+  /* phase labels */
+  for (let i=0;i<6;i++) {
+    const lbl = document.getElementById('lbl-'+i);
+    if (lbl) lbl.classList.toggle('active', i===idx);
+  }
+}
+
+function jumpTo(val) {
+  const slider = document.getElementById('tt-slider');
+  slider.value = val;
+  updateState(val);
+}
+
+function resetSlider() {
+  jumpTo(0);
+  stopAutoPlay();
+}
+
+/* ── Auto-play ────────────────────────────────────────────────────────── */
+let autoVal = 0;
+function toggleAutoPlay() {
+  if (isPlaying) { stopAutoPlay(); return; }
+  isPlaying = true;
+  const btn = document.getElementById('auto-play-btn');
+  btn.classList.add('playing');
+  btn.innerHTML = '<i class="fa-solid fa-stop text-[10px]"></i> Stop';
+  autoVal = parseInt(document.getElementById('tt-slider').value);
+  autoPlayTimer = setInterval(() => {
+    autoVal += 2;
+    if (autoVal > 500) { autoVal = 0; }
+    document.getElementById('tt-slider').value = autoVal;
+    updateState(autoVal);
+  }, 30);
+}
+function stopAutoPlay() {
+  isPlaying = false;
+  clearInterval(autoPlayTimer);
+  const btn = document.getElementById('auto-play-btn');
+  btn.classList.remove('playing');
+  btn.innerHTML = '<i class="fa-solid fa-play text-[10px]"></i> Auto-Play';
+}
+
+/* ── Init ─────────────────────────────────────────────────────────────── */
+window.addEventListener('load', () => {
+  resizeCanvas();
+  applyPhase(0);
+});
+
+/* ── Scroll reveal ────────────────────────────────────────────────────── */
+(function(){
+  if (!('IntersectionObserver' in window)) {
+    document.querySelectorAll('.reveal').forEach(el=>el.classList.add('visible'));
+    return;
+  }
+  const io = new IntersectionObserver(entries=>{
+    entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target);}});
+  },{threshold:0.1});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+})();
+</script>
+{% endblock %}

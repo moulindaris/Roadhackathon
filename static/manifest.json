@@ -1,0 +1,38 @@
+{
+  "name": "RoadWatch AI",
+  "short_name": "RoadWatch",
+  "description": "India's National Infrastructure CivicOS — report, track and resolve road hazards",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080f",
+  "theme_color": "#00D4FF",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%2307080f'/%3E%3Ctext x='96' y='130' font-size='110' text-anchor='middle'%3E%F0%9F%9B%A3%EF%B8%8F%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ],
+  "categories": ["utilities", "navigation"],
+  "shortcuts": [
+    {
+      "name": "Report Hazard",
+      "short_name": "Report",
+      "url": "/report",
+      "description": "File a new road hazard report"
+    },
+    {
+      "name": "Live Map",
+      "short_name": "Map",
+      "url": "/map",
+      "description": "View the live hazard map"
+    },
+    {
+      "name": "AI Detect",
+      "short_name": "Detect",
+      "url": "/detect",
+      "description": "AI-powered hazard detection"
+    }
+  ]
+}

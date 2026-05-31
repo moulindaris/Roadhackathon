@@ -1,0 +1,60 @@
+{
+  "accuracy": 0.9118,
+  "n_train": 21324,
+  "n_test": 5331,
+  "window_samples": 20,
+  "step_samples": 10,
+  "imu_hz": 100.0,
+  "feature_names": [
+    "ax_mean",
+    "ax_std",
+    "ax_max",
+    "ay_mean",
+    "ay_std",
+    "ay_max",
+    "az_mean",
+    "az_std",
+    "az_max",
+    "gx_mean",
+    "gx_std",
+    "gy_mean",
+    "gy_std",
+    "gz_mean",
+    "gz_std",
+    "vib_mean",
+    "vib_max",
+    "speed"
+  ],
+  "class_names": [
+    "no_anomaly",
+    "pothole",
+    "speed_breaker",
+    "crack"
+  ],
+  "class_map": {
+    "0": "no_anomaly",
+    "1": "pothole",
+    "2": "speed_breaker",
+    "3": "crack"
+  },
+  "feature_importances": {
+    "az_std": 0.20292,
+    "ay_std": 0.08568,
+    "speed": 0.07648,
+    "ax_std": 0.0705,
+    "az_max": 0.06906,
+    "gy_std": 0.05725,
+    "vib_max": 0.05121,
+    "gx_std": 0.04374,
+    "gz_mean": 0.04296,
+    "ax_mean": 0.04286,
+    "az_mean": 0.03556,
+    "ay_max": 0.03428,
+    "vib_mean": 0.0331,
+    "ax_max": 0.03299,
+    "ay_mean": 0.03262,
+    "gy_mean": 0.03196,
+    "gz_std": 0.03036,
+    "gx_mean": 0.02648
+  }
+}

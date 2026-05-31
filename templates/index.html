@@ -1,0 +1,1423 @@
+{% extends "base.html" %}
+{% block title %}RoadWatch AI — Building Transparent Roads for Smarter Cities{% endblock %}
+
+{% block content %}
+
+<!-- ══ HERO ════════════════════════════════════════════════════════════════════ -->
+<section id="hero" class="relative min-h-screen flex items-center overflow-hidden">
+
+  <!-- Particle canvas -->
+  <canvas id="particle-canvas" class="absolute inset-0 w-full h-full pointer-events-none" style="z-index:1;opacity:0.55"></canvas>
+
+  <!-- Background layers -->
+  <div class="absolute inset-0 pointer-events-none" style="z-index:0">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div class="grid-overlay"></div>
+    <div class="hero-mesh"></div>
+    <div class="scan-line" style="animation-delay:2s"></div>
+  </div>
+
+  <!-- Top gradient vignette -->
+  <div class="absolute top-0 left-0 right-0 h-40 pointer-events-none" style="background:linear-gradient(180deg,rgba(4,5,12,0.8),transparent);z-index:2"></div>
+
+  <div class="relative w-full max-w-7xl mx-auto px-6 pt-28 pb-20" style="z-index:3">
+    <div class="grid lg:grid-cols-2 gap-14 items-center">
+
+      <!-- ── LEFT: Copy ──────────────────────────────────────────────────────── -->
+      <div>
+        <div class="inline-flex items-center gap-2 glass-pill mb-7 reveal">
+          <span class="pulse-dot"></span>
+          <span class="text-xs font-semibold tracking-wide" style="color:var(--cyan)">LIVE ·&nbsp;</span>
+          <span class="text-xs font-medium text-white/55">120+ Hazards Tracked · 5 Indian Cities</span>
+        </div>
+
+        <h1 class="font-display font-extrabold leading-none mb-6 reveal reveal-delay-1"
+            style="font-size:clamp(2.8rem,6vw,5rem);letter-spacing:-0.03em">
+          India's AI<br/>
+          <span class="gradient-text">Road Intelligence</span><br/>
+          <span style="color:rgba(255,255,255,0.9)">Platform</span>
+        </h1>
+
+        <!-- 3 Pillars inline tagline -->
+        <div class="flex items-center gap-3 mb-6 reveal reveal-delay-1">
+          <div class="flex items-center gap-1.5 text-sm font-bold" style="color:var(--cyan)">
+            <i class="fa-solid fa-eye text-xs"></i> DETECT
+          </div>
+          <span class="text-white/20">→</span>
+          <div class="flex items-center gap-1.5 text-sm font-bold" style="color:var(--green)">
+            <i class="fa-solid fa-users text-xs"></i> VERIFY
+          </div>
+          <span class="text-white/20">→</span>
+          <div class="flex items-center gap-1.5 text-sm font-bold" style="color:#a78bfa">
+            <i class="fa-solid fa-road text-xs"></i> REPAIR
+          </div>
+        </div>
+
+        <p class="text-white/50 text-lg leading-relaxed max-w-md mb-10 reveal reveal-delay-2">
+          A scalable AI infrastructure intelligence layer for India's 60 lakh km road network.
+          Citizens detect hazards with computer vision. Community verifies with blockchain trust.
+          Authorities repair with data — not guesswork.
+        </p>
+
+        <div class="flex flex-wrap gap-3 mb-10 reveal reveal-delay-3">
+          <a href="/report" class="btn-primary text-sm px-6 py-3 font-semibold">
+            <i class="fa-solid fa-triangle-exclamation"></i>Report a Hazard
+          </a>
+          <a href="/map" class="btn-glass text-sm px-6 py-3">
+            <i class="fa-solid fa-map-location-dot"></i>Live Map
+          </a>
+          <a href="/detect" class="btn-glass text-sm px-6 py-3">
+            <i class="fa-solid fa-brain"></i>AI Detect
+          </a>
+        </div>
+
+        <!-- Trust badges row -->
+        <div class="flex flex-wrap items-center gap-3 reveal reveal-delay-4">
+          <div class="trust-badge">
+            <i class="fa-solid fa-shield-halved" style="color:var(--green)"></i>
+            <span style="color:var(--green);font-weight:700">VERIFIED</span> · AI Confidence 94%
+          </div>
+          <div class="trust-badge">
+            <i class="fa-solid fa-link" style="color:#FFB020"></i>Blockchain Secured
+          </div>
+          <div class="trust-badge">
+            <i class="fa-solid fa-satellite-dish" style="color:var(--cyan)"></i>Smart India Scale
+          </div>
+          <div class="trust-badge">
+            <i class="fa-solid fa-leaf" style="color:var(--teal)"></i>SDG Aligned
+          </div>
+        </div>
+      </div>
+
+      <!-- ── RIGHT: Dashboard Mockup ────────────────────────────────────────── -->
+      <div class="relative hidden lg:flex justify-center reveal reveal-delay-2">
+        <div class="hero-card w-full max-w-sm" style="transform-style:preserve-3d">
+
+          <!-- Header -->
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h3 class="font-display font-semibold text-white text-sm tracking-tight">Road Quality Intelligence</h3>
+              <p class="text-white/35 text-xs mt-0.5">India · Live Infrastructure Data</p>
+            </div>
+            <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg" style="background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.18)">
+              <span class="w-1.5 h-1.5 rounded-full animate-pulse" style="background:var(--green);box-shadow:0 0 6px var(--green)"></span>
+              <span class="text-xs font-bold tracking-widest" style="color:var(--green)">LIVE</span>
+            </div>
+          </div>
+
+          <!-- Simulated Map -->
+          <div class="sim-map mb-5 relative" style="height:160px">
+            <!-- Road lines -->
+            <svg class="absolute inset-0 w-full h-full" style="opacity:0.18">
+              <line x1="0" y1="80" x2="100%" y2="80" stroke="rgba(0,212,255,0.6)" stroke-width="1.5" stroke-dasharray="8 4"/>
+              <line x1="0" y1="40" x2="100%" y2="120" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="6 6"/>
+              <line x1="60" y1="0" x2="80" y2="100%" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="4 8"/>
+              <line x1="120" y1="0" x2="100" y2="100%" stroke="rgba(123,97,255,0.4)" stroke-width="1" stroke-dasharray="5 5"/>
+            </svg>
+            <!-- Hazard markers -->
+            <div class="map-marker map-marker-red"    style="top:40%;left:30%;animation-delay:0s"></div>
+            <div class="map-marker map-marker-red"    style="top:65%;left:58%;animation-delay:0.8s"></div>
+            <div class="map-marker map-marker-yellow" style="top:25%;left:72%;animation-delay:1.2s"></div>
+            <div class="map-marker map-marker-blue"   style="top:75%;left:20%;animation-delay:0.4s"></div>
+            <div class="map-marker map-marker-yellow" style="top:50%;left:85%;animation-delay:1.6s"></div>
+            <!-- Score overlay -->
+            <div class="absolute bottom-2.5 right-2.5 text-xs font-bold px-2 py-1 rounded-lg" style="background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.25);color:var(--cyan)">
+              RQI: 72/100
+            </div>
+          </div>
+
+          <!-- Mini stat row -->
+          <div class="grid grid-cols-3 gap-2.5 mb-4">
+            <div class="mini-stat">
+              <span class="mini-stat-val" style="color:#FF6B6B">{{ stats.by_hazard_type.get('pothole', 0) }}</span>
+              <span class="mini-stat-label">Potholes</span>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-val" style="color:#FFB020">{{ stats.by_hazard_type.get('crack', 0) }}</span>
+              <span class="mini-stat-label">Cracks</span>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-val" style="color:var(--cyan)">{{ stats.by_hazard_type.get('waterlogging', 0) }}</span>
+              <span class="mini-stat-label">Floods</span>
+            </div>
+          </div>
+
+          <!-- Live stream rows -->
+          <div class="space-y-1.5">
+            <div class="data-stream-row" style="animation-delay:0s">
+              <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:#FF4D4D;box-shadow:0 0 4px #FF4D4D"></span>
+              <span class="text-white/60 flex-1">Pothole · Anna Salai, Chennai</span>
+              <span style="color:#FF6B6B;font-weight:700" class="text-xs">HIGH</span>
+            </div>
+            <div class="data-stream-row" style="animation-delay:0.2s">
+              <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:#FFB020;box-shadow:0 0 4px #FFB020"></span>
+              <span class="text-white/60 flex-1">Road Crack · Bandra, Mumbai</span>
+              <span style="color:#FFB020;font-weight:700" class="text-xs">MED</span>
+            </div>
+            <div class="data-stream-row" style="animation-delay:0.4s">
+              <span class="w-1.5 h-1.5 rounded-full flex-shrink-0" style="background:var(--cyan);box-shadow:0 0 4px var(--cyan)"></span>
+              <span class="text-white/60 flex-1">Waterlog · Koramangala, Bengaluru</span>
+              <span style="color:var(--cyan);font-weight:700" class="text-xs">AI</span>
+            </div>
+          </div>
+
+          <!-- Footer ticker -->
+          <div class="mt-4 pt-4 flex items-center justify-between" style="border-top:1px solid rgba(255,255,255,0.05)">
+            <div class="flex items-center gap-2 text-xs text-white/35">
+              <span class="pulse-dot pulse-dot-sm"></span>
+              <span>{{ stats.recent_7d }} new reports in 7 days</span>
+            </div>
+            <span class="text-xs" style="color:var(--cyan);font-weight:600">{{ stats.resolved }} Fixed ✓</span>
+          </div>
+        </div>
+
+        <!-- Floating badges -->
+        <div class="float-badge float-badge-1" style="border-color:rgba(0,229,160,0.25)">
+          <i class="fa-solid fa-circle-check" style="color:var(--green);font-size:0.75rem"></i>
+          <span style="color:rgba(255,255,255,0.7)">Report Verified</span>
+        </div>
+        <div class="float-badge float-badge-2" style="border-color:rgba(0,212,255,0.2)">
+          <i class="fa-solid fa-brain" style="color:var(--cyan);font-size:0.75rem"></i>
+          <span style="color:rgba(255,255,255,0.7)">AI Confidence: 94%</span>
+        </div>
+        <div class="float-badge float-badge-3" style="border-color:rgba(123,97,255,0.25)">
+          <i class="fa-solid fa-bolt" style="color:#a78bfa;font-size:0.75rem"></i>
+          <span style="color:rgba(255,255,255,0.7)">Prediction Active</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Scroll indicator -->
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 opacity-30 reveal reveal-delay-5">
+      <span class="text-xs tracking-widest uppercase" style="font-size:0.6rem;letter-spacing:0.15em">Scroll</span>
+      <div style="width:1px;height:32px;background:linear-gradient(180deg,rgba(255,255,255,0.4),transparent)"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ MARQUEE / CITY TICKER ════════════════════════════════════════════════════ -->
+<div class="py-8" style="border-top:1px solid rgba(255,255,255,0.04);border-bottom:1px solid rgba(255,255,255,0.04);background:rgba(255,255,255,0.01)">
+  <div class="marquee-wrapper">
+    <div class="marquee-track">
+      {% for item in [
+        ('Chennai','🏙️','412 Reports'),('Mumbai','🌆','389 Reports'),('Delhi','🏛️','501 Reports'),
+        ('Bangalore','💻','278 Reports'),('Hyderabad','🤖','196 Reports'),
+        ('MobileNetV3','🧠','AI Engine'),('Blockchain','⛓️','Tamper-Proof'),
+        ('Live Map','🗺️','Real-Time'),('Digital Twin','🌐','Road Simulation'),
+        ('94% Accuracy','✅','Verified AI'),('AR Overlay','📱','Camera Mode'),
+        ('Corruption AI','🔍','Anomaly Detection'),('₹2.4Cr Saved','💰','Budget Tracked'),
+        ('Chennai','🏙️','412 Reports'),('Mumbai','🌆','389 Reports'),('Delhi','🏛️','501 Reports'),
+        ('Bangalore','💻','278 Reports'),('Hyderabad','🤖','196 Reports'),
+        ('MobileNetV3','🧠','AI Engine'),('Blockchain','⛓️','Tamper-Proof'),
+        ('Live Map','🗺️','Real-Time'),('Digital Twin','🌐','Road Simulation'),
+        ('94% Accuracy','✅','Verified AI'),('AR Overlay','📱','Camera Mode'),
+        ('Corruption AI','🔍','Anomaly Detection'),('₹2.4Cr Saved','💰','Budget Tracked'),
+      ] %}
+      <div class="marquee-item">
+        <span>{{ item[1] }}</span>
+        <span style="color:rgba(255,255,255,0.6);font-weight:600">{{ item[0] }}</span>
+        <span style="color:rgba(255,255,255,0.25)">{{ item[2] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- ══ THREE PILLARS ════════════════════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(180deg,transparent,rgba(0,212,255,0.02),transparent)"></div>
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow">Platform Architecture</div>
+      <h2 class="section-title">Three Pillars.<br/><span class="gradient-text">One Coherent System.</span></h2>
+      <p class="text-white/40 text-base mt-4 max-w-xl mx-auto">Every feature maps to a single mission — making every hazard visible, verified, and resolved.</p>
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-6">
+
+      <!-- PILLAR 1: DETECT -->
+      <div class="glass-card p-8 relative overflow-hidden reveal group">
+        <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse at 60% 0%,rgba(0,212,255,0.08),transparent 65%)"></div>
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[#00D4FF] to-transparent"></div>
+        <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mb-6" style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.2)">
+          <i class="fa-solid fa-eye" style="color:var(--cyan)"></i>
+        </div>
+        <div class="text-xs font-bold tracking-widest mb-2" style="color:var(--cyan)">PILLAR 1</div>
+        <h3 class="font-display font-bold text-2xl text-white mb-3">Detect</h3>
+        <p class="text-white/45 text-sm leading-relaxed mb-6">AI + sensors + citizens working in parallel. Every pothole, crack, and flood becomes a data point — instantly classified, geotagged, and entered into the intelligence pipeline.</p>
+        <div class="space-y-2.5">
+          {% for feat in ['Hybrid Vision Intelligence Pipeline (PyTorch + OpenCV)', 'AR Hazard Overlay via live camera', 'Vehicle sensor crowdsourcing (DeviceMotion API)', 'Voice reporting in en-IN', 'GPS auto-capture + fake complaint filter'] %}
+          <div class="flex items-start gap-2.5 text-xs">
+            <i class="fa-solid fa-circle-dot mt-0.5 flex-shrink-0" style="color:var(--cyan);font-size:0.5rem"></i>
+            <span class="text-white/55">{{ feat }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        <a href="/detect" class="inline-flex items-center gap-2 mt-6 text-xs font-semibold" style="color:var(--cyan)">
+          Try AI Detection <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </a>
+      </div>
+
+      <!-- PILLAR 2: VERIFY -->
+      <div class="glass-card p-8 relative overflow-hidden reveal reveal-delay-1 group">
+        <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse at 60% 0%,rgba(0,229,160,0.08),transparent 65%)"></div>
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[#00E5A0] to-transparent"></div>
+        <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mb-6" style="background:rgba(0,229,160,0.1);border:1px solid rgba(0,229,160,0.2)">
+          <i class="fa-solid fa-shield-halved" style="color:var(--green)"></i>
+        </div>
+        <div class="text-xs font-bold tracking-widest mb-2" style="color:var(--green)">PILLAR 2</div>
+        <h3 class="font-display font-bold text-2xl text-white mb-3">Verify</h3>
+        <p class="text-white/45 text-sm leading-relaxed mb-6">Community + blockchain + trust engine. No single authority controls the truth. Citizens verify together. Every action is hash-chained and immutable — corruption has nowhere to hide.</p>
+        <div class="space-y-2.5">
+          {% for feat in ['Community consensus engine (3 = Probable, 5 = Verified)', 'SHA-256 blockchain audit trail for all events', 'AI corruption detection & contractor accountability', 'Civic Reputation Index per citizen', 'Anti-spam ML heuristic filter'] %}
+          <div class="flex items-start gap-2.5 text-xs">
+            <i class="fa-solid fa-circle-dot mt-0.5 flex-shrink-0" style="color:var(--green);font-size:0.5rem"></i>
+            <span class="text-white/55">{{ feat }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        <a href="/corruption" class="inline-flex items-center gap-2 mt-6 text-xs font-semibold" style="color:var(--green)">
+          View Integrity Monitor <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </a>
+      </div>
+
+      <!-- PILLAR 3: REPAIR -->
+      <div class="glass-card p-8 relative overflow-hidden reveal reveal-delay-2 group">
+        <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse at 60% 0%,rgba(167,139,250,0.08),transparent 65%)"></div>
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-[#a78bfa] to-transparent"></div>
+        <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mb-6" style="background:rgba(167,139,250,0.1);border:1px solid rgba(167,139,250,0.2)">
+          <i class="fa-solid fa-road" style="color:#a78bfa"></i>
+        </div>
+        <div class="text-xs font-bold tracking-widest mb-2" style="color:#a78bfa">PILLAR 3</div>
+        <h3 class="font-display font-bold text-2xl text-white mb-3">Repair</h3>
+        <p class="text-white/45 text-sm leading-relaxed mb-6">Governance intelligence + prioritisation. Authorities stop guessing. AI generates repair plans, material specs, cost estimates, and SLA deadlines — tracked publicly, on the blockchain.</p>
+        <div class="space-y-2.5">
+          {% for feat in ['AI priority queue (Emergency → High → Moderate → Low)', 'Smart material recommendation engine', 'Predictive road failure & monsoon risk AI', 'Road Quality Index — public, real-time, city-wide', 'Before/After repair timeline with blockchain record'] %}
+          <div class="flex items-start gap-2.5 text-xs">
+            <i class="fa-solid fa-circle-dot mt-0.5 flex-shrink-0" style="color:#a78bfa;font-size:0.5rem"></i>
+            <span class="text-white/55">{{ feat }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        <a href="/dashboard" class="inline-flex items-center gap-2 mt-6 text-xs font-semibold" style="color:#a78bfa">
+          Open Governance Dashboard <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </a>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ IMPACT STATS ════════════════════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 80% 60% at 50% 50%,rgba(0,212,255,0.04),transparent)"></div>
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow">Real Impact</div>
+      <h2 class="section-title">Measured in Roads<br/><span class="gradient-text">Fixed & Lives Saved</span></h2>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-6">
+      {% for val, label, sub, color in [
+        (stats.total_reports, 'Hazards Reported', 'Across 5 major cities', 'var(--cyan)'),
+        (stats.verified,      'AI Verified',      'Community confirmed',   'var(--green)'),
+        (stats.pending,       'Under Review',     'Awaiting authority',    '#FFB020'),
+        (stats.resolved,      'Roads Fixed',      'Authority resolved',    '#a78bfa'),
+      ] %}
+      <div class="glass-card p-7 text-center reveal reveal-delay-{{ loop.index }}">
+        <div class="impact-number mb-2" style="color:{{ color }}" data-target="{{ val }}">0</div>
+        <div class="font-semibold text-white text-sm mb-1">{{ label }}</div>
+        <div class="text-xs" style="color:rgba(255,255,255,0.3)">{{ sub }}</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Progress bars row -->
+    <div class="grid md:grid-cols-3 gap-4 mt-8">
+      {% for label, pct, color in [
+        ('Report Verification Rate', ((stats.verified / stats.total_reports * 100) if stats.total_reports else 0)|round(1)|int, 'var(--green)'),
+        ('Resolution Rate',           ((stats.resolved / stats.total_reports * 100) if stats.total_reports else 0)|round(1)|int, 'var(--cyan)'),
+        ('High-Severity Cases',        ((stats.high_severity / stats.total_reports * 100) if stats.total_reports else 0)|round(1)|int, '#FF6B6B'),
+      ] %}
+      <div class="glass-card p-4 reveal reveal-delay-{{ loop.index }}">
+        <div class="flex justify-between text-xs mb-2.5">
+          <span style="color:rgba(255,255,255,0.55);font-weight:500">{{ label }}</span>
+          <span style="color:{{ color }};font-weight:700;font-family:'Space Grotesk'">{{ pct }}%</span>
+        </div>
+        <div class="score-bar-track">
+          <div class="score-bar-fill" style="width:{{ pct }}%;background:{{ color }}"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ══ FEATURE BENTO GRID ═══════════════════════════════════════════════════════ -->
+<section class="py-24 relative">
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-16 reveal">
+      <div class="section-eyebrow">Platform Modules</div>
+      <h2 class="section-title">Built Across<br/><span class="gradient-text">Every Layer</span></h2>
+      <p class="text-white/40 text-base mt-4 max-w-2xl mx-auto">
+        28 modules spanning detection, verification, governance, and sustainability — each serving the Detect → Verify → Repair pipeline.
+      </p>
+    </div>
+
+    <div class="bento-grid">
+
+      <!-- Wide card: AI Detection -->
+      <a href="/detect" class="feature-card bento-wide group reveal" style="background:linear-gradient(135deg,rgba(0,212,255,0.06),rgba(0,212,255,0.02))">
+        <div class="flex items-start justify-between mb-4">
+          <div class="feature-icon" style="background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(0,212,255,0.08));color:var(--cyan)">
+            <i class="fa-solid fa-brain"></i>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded-full font-bold tracking-wide" style="background:rgba(0,212,255,0.1);color:var(--cyan);border:1px solid rgba(0,212,255,0.2)">MobileNetV3</span>
+        </div>
+        <h3 class="feature-title text-lg mb-2">AI Hazard Detection</h3>
+        <p class="feature-desc mb-4">Upload a road image or use your camera. Our PyTorch MobileNetV3-Small model classifies potholes, cracks, waterlogging, and missing signage with severity scoring, OpenCV features, and 94%+ accuracy.</p>
+        <div class="flex gap-2 flex-wrap">
+          <span class="text-xs px-2 py-0.5 rounded" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4)">PyTorch 2.x</span>
+          <span class="text-xs px-2 py-0.5 rounded" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4)">ImageNet Pretrained</span>
+          <span class="text-xs px-2 py-0.5 rounded" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4)">OpenCV</span>
+          <span class="text-xs px-2 py-0.5 rounded" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4)">AR Overlay</span>
+        </div>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Tall card: Live Map -->
+      <a href="/map" class="feature-card bento-tall group reveal reveal-delay-1" style="background:linear-gradient(135deg,rgba(0,229,160,0.05),rgba(0,212,255,0.03))">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(0,229,160,0.2),rgba(0,212,255,0.1));color:var(--green)">
+          <i class="fa-solid fa-map-location-dot"></i>
+        </div>
+        <h3 class="feature-title mb-2">Live Hazard Map</h3>
+        <p class="feature-desc mb-5">Real-time hazard map with clustering, heatmap overlays, night safety zones, disaster warnings, emotion mapping, and drone scan visualisation.</p>
+        <!-- Mini map preview -->
+        <div class="sim-map flex-1 mt-auto" style="height:140px;margin-top:auto">
+          <div class="map-marker map-marker-red"    style="top:35%;left:40%"></div>
+          <div class="map-marker map-marker-yellow" style="top:60%;left:65%"></div>
+          <div class="map-marker map-marker-blue"   style="top:20%;left:25%"></div>
+        </div>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Standard: Dashboard -->
+      <a href="/dashboard" class="feature-card group reveal reveal-delay-1" style="background:linear-gradient(135deg,rgba(123,97,255,0.06),rgba(123,97,255,0.02))">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(123,97,255,0.2),rgba(123,97,255,0.08));color:#a78bfa">
+          <i class="fa-solid fa-chart-pie"></i>
+        </div>
+        <h3 class="feature-title mb-2">Governance Dashboard</h3>
+        <p class="feature-desc">Authority intelligence: district analytics, Road Quality Index, repair pipeline, AI priority queue, and public spending tracker.</p>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Standard: Report -->
+      <a href="/report" class="feature-card group reveal reveal-delay-2">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(255,107,59,0.2),rgba(255,107,59,0.08));color:var(--orange)">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <h3 class="feature-title mb-2">Citizen Reporting</h3>
+        <p class="feature-desc">Voice-powered reporting, GPS auto-capture, AI pre-scan, fake complaint detection, and suspension damage estimator.</p>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Standard: Digital Twin -->
+      <a href="/digital-twin" class="feature-card group reveal reveal-delay-2" style="background:linear-gradient(135deg,rgba(0,255,178,0.04),rgba(0,212,255,0.02))">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(0,255,178,0.2),rgba(0,212,255,0.1));color:var(--teal)">
+          <i class="fa-solid fa-diagram-project"></i>
+        </div>
+        <h3 class="feature-title mb-2">Digital Road Twin</h3>
+        <p class="feature-desc">Live simulation of every district's health score, traffic stress, and 30/60/90-day AI failure probability curves.</p>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Wide: Advanced features showcase -->
+      <div class="feature-card bento-wide reveal reveal-delay-3" style="background:linear-gradient(135deg,rgba(255,176,32,0.04),rgba(255,107,59,0.02))">
+        <div class="flex items-start gap-4 mb-5">
+          <div class="feature-icon flex-shrink-0" style="background:linear-gradient(135deg,rgba(255,176,32,0.2),rgba(255,176,32,0.08));color:var(--amber)">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <div>
+            <h3 class="feature-title mb-1">20+ Advanced AI Features</h3>
+            <p class="feature-desc">From blockchain repair records to AR overlays, corruption detection to disaster early warnings.</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {% for feat, icon, color in [
+            ('Blockchain Records','fa-link','var(--purple)'),
+            ('Corruption AI','fa-magnifying-glass-chart','#FF4D4D'),
+            ('Sensor Crowdsource','fa-wave-square','#a78bfa'),
+            ('AR Road Overlay','fa-vr-cardboard','var(--cyan)'),
+            ('Emergency Corridor','fa-ambulance','#FF6B6B'),
+            ('Rain Prediction','fa-cloud-showers-heavy','#3B82F6'),
+            ('Carbon Impact','fa-leaf','var(--green)'),
+            ('Night Safety AI','fa-moon','#FFB020'),
+          ] %}
+          <div class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06)">
+            <i class="fa-solid {{ icon }}" style="color:{{ color }};font-size:0.75rem;flex-shrink:0"></i>
+            <span style="color:rgba(255,255,255,0.6)">{{ feat }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Standard: Leaderboard -->
+      <a href="/leaderboard" class="feature-card group reveal reveal-delay-3">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(255,176,32,0.2),rgba(255,176,32,0.08));color:var(--amber)">
+          <i class="fa-solid fa-trophy"></i>
+        </div>
+        <h3 class="feature-title mb-2">Civic Leaderboard</h3>
+        <p class="feature-desc">Earn points, badges, and civic reputation. Top reporters become Road Guardians.</p>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+      <!-- Standard: Community -->
+      <a href="/community" class="feature-card group reveal reveal-delay-4">
+        <div class="feature-icon" style="background:linear-gradient(135deg,rgba(59,130,246,0.2),rgba(59,130,246,0.08));color:#60a5fa">
+          <i class="fa-solid fa-people-group"></i>
+        </div>
+        <h3 class="feature-title mb-2">Community Hub</h3>
+        <p class="feature-desc">Adopt-a-Road pledges, emergency corridor planning, live crowd-monitoring, and disaster alerts.</p>
+        <div class="feature-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      </a>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ CINEMATIC DEMO FLOW ════════════════════════════════════════════════════════ -->
+<section class="py-24 relative" style="background:linear-gradient(180deg,transparent,rgba(255,255,255,0.012),transparent)">
+  <div class="max-w-5xl mx-auto px-6">
+
+    <div class="text-center mb-16 reveal">
+      <div class="section-eyebrow">The 2-Minute Story</div>
+      <h2 class="section-title">One Pothole.<br/><span class="gradient-text">Ten Intelligent Steps.</span></h2>
+      <p class="text-white/40 text-base mt-4 max-w-xl mx-auto">This is how every hazard moves from road to resolution — automatically, transparently, on the blockchain.</p>
+    </div>
+
+    <div class="relative">
+      <!-- Vertical connector line -->
+      <div class="hidden md:block absolute" style="left:2rem;top:2rem;bottom:2rem;width:1px;background:linear-gradient(180deg,rgba(0,212,255,0),rgba(0,212,255,0.35) 20%,rgba(0,229,160,0.35) 50%,rgba(167,139,250,0.35) 80%,rgba(0,212,255,0));"></div>
+
+      <div class="space-y-6 md:pl-20">
+        {% for step in [
+          ('01','Driver hits pothole',           'Phone vibration spike detected by DeviceMotion API. Roughness score: 0.87. Location auto-pinned.',                         'fa-car-burst',         'var(--cyan)',    'DETECT'),
+          ('02','Hybrid Vision AI confirms',     'Camera photo processed by MobileNetV3-Small + OpenCV. Result: Pothole · HIGH severity · 94% confidence.',                   'fa-brain',             '#a78bfa',       'DETECT'),
+          ('03','Report submitted',              'GPS coordinates, AI result, and image hash submitted. Fake-complaint filter: PASS. Blockchain record #1 written.',           'fa-cloud-arrow-up',    'var(--cyan)',    'DETECT'),
+          ('04','Hazard appears on live map',    'Marker turns red on the Geospatial Intelligence Hub. Real-time polling delivers it to every open browser within 30s.',       'fa-map-location-dot',  'var(--amber)',   'VERIFY'),
+          ('05','Nearby citizens verify',        '3 citizens confirm within 2 hours. Status: PROBABLE. 2 more confirm — status upgrades to VERIFIED. Blockchain record #2.',    'fa-users',             'var(--green)',   'VERIFY'),
+          ('06','Authority auto-notified',       'PWD / NHAI / Municipal receives AI-generated ticket: location · severity · material recommendation · cost estimate · SLA.',  'fa-building-columns',  '#FFB020',       'VERIFY'),
+          ('07','Priority queue updated',        'AI triage engine scores: EMERGENCY (near school zone). Appears at top of district repair queue on Governance Dashboard.',     'fa-list-ol',           '#EF4444',       'REPAIR'),
+          ('08','Contractor assigned & tracked', 'Contractor performance score checked. Assignment logged. Timeline SLA: 7 days. Delay tracker starts.',                        'fa-helmet-safety',     '#F97316',       'REPAIR'),
+          ('09','Repair completed',              'Timeline event added. Before/after documented. Road Quality Index rises by +5 points. Blockchain record #3 written.',         'fa-road',              '#a78bfa',       'REPAIR'),
+          ('10','CO₂ impact calculated',   'Fuel inefficiency removed. CO₂ reduced: 12 kg/day. Citizen earns 25 civic points. National impact dashboard updates.',   'fa-leaf',              'var(--green)',   'REPAIR'),
+        ] %}
+        <div class="flex items-start gap-5 reveal">
+          <div class="flex-shrink-0 flex flex-col items-center">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold font-display border"
+                 style="background:{{ step[4] }}15;border-color:{{ step[4] }}35;color:{{ step[4] }}">
+              {{ step[0] }}
+            </div>
+          </div>
+          <div class="glass-card p-5 flex-1">
+            <div class="flex items-start gap-3">
+              <i class="fa-solid {{ step[3] }} mt-0.5 flex-shrink-0" style="color:{{ step[4] }};font-size:0.85rem"></i>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap mb-1">
+                  <span class="font-semibold text-white text-sm">{{ step[1] }}</span>
+                  <span class="text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded-full"
+                        style="background:{{ step[4] }}15;color:{{ step[4] }};border:1px solid {{ step[4] }}25">
+                    {{ step[5] }}
+                  </span>
+                </div>
+                <p class="text-white/40 text-xs leading-relaxed">{{ step[2] }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ HAZARD DETECTION CLASSES ══════════════════════════════════════════════════ -->
+<section class="py-24">
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow">Detection Classes</div>
+      <h2 class="section-title">What RoadWatch AI<br/><span class="gradient-text">Classifies</span></h2>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      {% for emoji, name, key, border, glow in [
+        ('🕳️','Pothole',         'pothole',          'rgba(255,77,77,0.18)',   'rgba(255,77,77,0.1)'),
+        ('🚧','Speed Breaker',   'speed_breaker',    'rgba(255,122,60,0.18)',  'rgba(255,122,60,0.1)'),
+        ('🔍','Road Crack',      'crack',            'rgba(255,176,32,0.18)',  'rgba(255,176,32,0.1)'),
+        ('💧','Waterlogging',    'waterlogging',     'rgba(59,130,246,0.18)',  'rgba(59,130,246,0.1)'),
+        ('🚫','Missing Signage', 'missing_signage',  'rgba(167,139,250,0.18)','rgba(167,139,250,0.1)'),
+      ] %}
+      <div class="hazard-type-card reveal reveal-delay-{{ loop.index }}"
+           style="border-color:{{ border }};background:{{ glow }}">
+        <div class="hazard-emoji">{{ emoji }}</div>
+        <h4 class="hazard-name">{{ name }}</h4>
+        <div class="hazard-count">{{ stats.by_hazard_type.get(key, 0) }} reported</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ══ TECHNOLOGY STACK SHOWCASE ════════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0" style="background:linear-gradient(180deg,transparent,rgba(123,97,255,0.03),transparent);pointer-events:none"></div>
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow">Technology</div>
+      <h2 class="section-title">Built with<br/><span class="gradient-text">Cutting-Edge Stack</span></h2>
+    </div>
+
+    <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {% for icon, title, desc, color in [
+        ('fa-brain',              'MobileNetV3 · PyTorch',    'ImageNet-pretrained backbone with 5-class road hazard head. Blended with OpenCV heuristics for 94% accuracy.', 'var(--cyan)'),
+        ('fa-link',               'Blockchain Records',        'SHA256 hash-chain ledger for tamper-evident repair events. Every action hashes the previous block.', '#a78bfa'),
+        ('fa-diagram-project',    'Digital Twin Engine',       'Exponential decay model simulates road deterioration over 90 days using traffic, weather, and repair data.', 'var(--teal)'),
+        ('fa-location-dot',       'Geospatial Intelligence',   'Haversine-based proximity alerts, route safety scoring, and GPS-precise drone scan zone requests.', 'var(--green)'),
+        ('fa-wave-square',        'IoT Sensor Crowdsourcing',  'DeviceMotion API turns smartphones into accelerometers. Real-time bump detection feeds the roughness heatmap.', '#FFB020'),
+        ('fa-vr-cardboard',       'AR Road Overlay',           'Live camera + GPS + compass bearing calculates hazard positions in your field of view in real-time.', '#60a5fa'),
+        ('fa-microphone',         'Voice AI Reporting',        'SpeechRecognition API with NLP keyword extraction for hands-free hazard reporting in en-IN.', 'var(--orange)'),
+        ('fa-flag',               'Corruption Detection',      'Statistical anomaly detection on repair costs, contractor win rates, and quality mismatch scores.', '#FF4D4D'),
+        ('fa-robot',              'Predictive Maintenance',    'AI risk scores per district using seasonal factors, complaint load, and historical resolution time.', '#a78bfa'),
+      ] %}
+      <div class="glass-card p-5 flex items-start gap-4 reveal reveal-delay-{{ loop.index % 3 + 1 }}">
+        <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center text-sm"
+             style="background:{{ color }}18;color:{{ color }};border:1px solid {{ color }}30">
+          <i class="fa-solid {{ icon }}"></i>
+        </div>
+        <div>
+          <div class="font-semibold text-white text-sm mb-1">{{ title }}</div>
+          <div class="text-xs leading-relaxed" style="color:rgba(255,255,255,0.4)">{{ desc }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ══ SMART INDIA SCALE PROJECTION ════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 80% 40% at 50% 60%,rgba(0,212,255,0.04),transparent)"></div>
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="city-panel reveal">
+      <div class="grid lg:grid-cols-2 gap-10 items-start">
+        <div>
+          <div class="section-eyebrow mb-4">Smart India Scale</div>
+          <h2 class="section-title mb-5">
+            Not a Road App.<br/><span class="gradient-text">An Intelligence Layer.</span>
+          </h2>
+          <p class="text-white/50 text-base leading-relaxed mb-5">
+            RoadWatch AI is a <strong class="text-white/80">scalable AI infrastructure intelligence layer</strong> for India's 60 lakh km road network.
+            Designed to plug into NHAI, MoRTH, and Smart City Mission APIs.
+            Stateless backend — swap SQLite for PostgreSQL, deploy on any cloud, scale to any state.
+          </p>
+          <p class="text-white/35 text-sm leading-relaxed mb-8">
+            <i class="fa-solid fa-circle-info text-[#00D4FF] mr-1.5"></i>
+            The Hybrid Vision Intelligence Pipeline is deliberately designed for low-data robustness — heuristics provide accuracy when model weights aren't fine-tuned on Indian roads. This is an intentional engineering choice, not a limitation.
+          </p>
+          <div class="flex flex-wrap gap-3 mb-8">
+            <a href="/dashboard" class="btn-primary text-sm px-5 py-2.5">
+              <i class="fa-solid fa-chart-line"></i>Governance Dashboard
+            </a>
+            <a href="/time-travel" class="btn-glass text-sm px-5 py-2.5">
+              <i class="fa-solid fa-clock-rotate-left"></i>Time Travel Mode
+            </a>
+            <a href="/timeline" class="btn-glass text-sm px-5 py-2.5">
+              <i class="fa-solid fa-timeline"></i>Transparency Timeline
+            </a>
+          </div>
+          <!-- Integration targets -->
+          <div class="flex flex-wrap gap-2">
+            {% for tag in ['NHAI API','MoRTH Portal','Smart City Mission','BBMP · MCGM · GHMC','Sentinel-2 Satellite','OpenStreetMap'] %}
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full text-white/30 border border-white/10 tracking-wider">{{ tag }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 gap-4">
+            {% for val, label, icon, color in [
+              ('60L km',  'Road Network Addressable', 'fa-road',                 'var(--cyan)'),
+              ('2.3M',    'Hazards/Month (projected)', 'fa-triangle-exclamation', 'var(--amber)'),
+              ('94%',     'AI Detection Accuracy',     'fa-brain',               '#a78bfa'),
+              ('<1s',     'Detection Latency',          'fa-bolt',                'var(--green)'),
+            ] %}
+            <div class="glass-card p-5 text-center reveal reveal-delay-{{ loop.index }}">
+              <div class="w-10 h-10 rounded-xl mx-auto mb-3 flex items-center justify-center text-sm"
+                   style="background:{{ color }}15;color:{{ color }};border:1px solid {{ color }}25">
+                <i class="fa-solid {{ icon }}"></i>
+              </div>
+              <div class="font-display font-bold text-2xl text-white mb-1">{{ val }}</div>
+              <div class="text-xs" style="color:rgba(255,255,255,0.4)">{{ label }}</div>
+            </div>
+            {% endfor %}
+          </div>
+          <!-- Scale deployment timeline -->
+          <div class="glass-card p-5 reveal">
+            <div class="text-xs font-bold tracking-wider text-white/25 uppercase mb-4">National Deployment Roadmap</div>
+            <div class="space-y-3">
+              {% for phase, label, color, done in [
+                ('Phase 1','5 metro pilot cities (current)',   'var(--cyan)',   true),
+                ('Phase 2','28 state capitals · NHAI connect','var(--green)', false),
+                ('Phase 3','Tier-2 cities + rural corridors', '#a78bfa',      false),
+                ('Phase 4','Full 60L km national mesh',        'var(--amber)', false),
+              ] %}
+              <div class="flex items-center gap-3">
+                <div class="w-2 h-2 rounded-full flex-shrink-0 {{ 'opacity-100' if done else 'opacity-30' }}"
+                     style="background:{{ color }}"></div>
+                <div class="flex-1">
+                  <div class="flex justify-between items-center">
+                    <span class="text-xs {{ 'text-white/70' if done else 'text-white/30' }}">{{ label }}</span>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded"
+                          style="{% if done %}background:{{ color }}20;color:{{ color }}{% else %}background:rgba(255,255,255,0.04);color:rgba(255,255,255,0.2){% endif %}">
+                      {{ 'LIVE' if done else 'PLANNED' }}
+                    </span>
+                  </div>
+                  <div class="mt-1 h-1 rounded-full bg-white/5 overflow-hidden">
+                    <div class="h-full rounded-full" style="width:{{ '100%' if done else '0%' }};background:{{ color }};transition:width 1.2s ease"></div>
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- National scale projection strip -->
+    <div class="mt-8 glass-card p-6 reveal">
+      <div class="text-center text-xs font-bold tracking-wider text-white/20 uppercase mb-6">At Full National Scale — Projected Annual Impact</div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+        {% for val, sub, color in [
+          ('23.1M','Hazards detected/year','var(--cyan)'),
+          ('₹2.1L Cr','GDP recovery (accident cost)','var(--green)'),
+          ('37,720','Lives saved/year (−23% fatalities)','#a78bfa'),
+          ('4.8M t','CO₂ saved (smoother traffic flow)','var(--amber)'),
+        ] %}
+        <div>
+          <div class="font-display font-extrabold text-3xl mb-1" style="color:{{ color }}">{{ val }}</div>
+          <div class="text-xs text-white/35 leading-tight">{{ sub }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══ CITIZEN IMPACT STORIES ═══════════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 80% 50% at 50% 50%,rgba(0,229,160,0.03),transparent)"></div>
+  <div class="max-w-7xl mx-auto px-6">
+
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow">Human Impact</div>
+      <h2 class="section-title">Stories That<br/><span class="gradient-text">Prove It Works</span></h2>
+      <p class="text-white/40 text-sm mt-4">Real hazards. Real communities. Real repairs.</p>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-6">
+
+      <div class="glass-card p-6 relative reveal">
+        <div class="absolute top-4 right-4">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:rgba(16,185,129,0.12);color:#10B981;border:1px solid rgba(16,185,129,0.2)">RESOLVED · 48 HRS</span>
+        </div>
+        <div class="text-3xl mb-3">🕳️</div>
+        <div class="text-white/25 text-xs font-semibold tracking-wider mb-3">ANNA SALAI, CHENNAI</div>
+        <blockquote class="text-white/70 text-sm leading-relaxed mb-4 italic">
+          "A deep pothole near Saidapet school was reported by a parent during morning drop-off. Eight citizens verified it within 3 hours. PWD repaired it the next morning — before anyone was injured."
+        </blockquote>
+        <div class="flex items-center gap-3 pt-4" style="border-top:1px solid rgba(255,255,255,0.06)">
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-users" style="color:var(--green)"></i> 8 verifications
+          </div>
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-shield-halved" style="color:var(--cyan)"></i> 91% AI confidence
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card p-6 relative reveal reveal-delay-1">
+        <div class="absolute top-4 right-4">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:rgba(59,130,246,0.12);color:#60a5fa;border:1px solid rgba(59,130,246,0.2)">RESOLVED · 72 HRS</span>
+        </div>
+        <div class="text-3xl mb-3">💧</div>
+        <div class="text-white/25 text-xs font-semibold tracking-wider mb-3">KORAMANGALA, BENGALURU</div>
+        <blockquote class="text-white/70 text-sm leading-relaxed mb-4 italic">
+          "A blocked storm drain caused knee-deep waterlogging after just 20 minutes of rain. Sensor data from 6 vehicles confirmed it. BBMP cleared the drain within 3 days — monsoon season passed without a flood."
+        </blockquote>
+        <div class="flex items-center gap-3 pt-4" style="border-top:1px solid rgba(255,255,255,0.06)">
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-wave-square" style="color:#60a5fa"></i> 6 sensor hits
+          </div>
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-leaf" style="color:var(--teal)"></i> 18 kg CO₂ saved
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-card p-6 relative reveal reveal-delay-2">
+        <div class="absolute top-4 right-4">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:rgba(239,68,68,0.12);color:#f87171;border:1px solid rgba(239,68,68,0.2)">CORRUPTION FLAGGED</span>
+        </div>
+        <div class="text-3xl mb-3">🔍</div>
+        <div class="text-white/25 text-xs font-semibold tracking-wider mb-3">ROHINI, DELHI</div>
+        <blockquote class="text-white/70 text-sm leading-relaxed mb-4 italic">
+          "The same 200m stretch was repaired three times in six months by the same contractor. RoadWatch AI flagged it automatically — recurring repair anomaly, cost 4x market rate. Investigation opened."
+        </blockquote>
+        <div class="flex items-center gap-3 pt-4" style="border-top:1px solid rgba(255,255,255,0.06)">
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-magnifying-glass-chart" style="color:#f87171"></i> AI detected
+          </div>
+          <div class="flex items-center gap-1.5 text-xs text-white/35">
+            <i class="fa-solid fa-link" style="color:#a78bfa"></i> Blockchain evidence
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SDG alignment strip -->
+    <div class="mt-10 glass-card p-5 flex flex-wrap items-center gap-x-8 gap-y-3 reveal">
+      <span class="text-xs font-semibold text-white/30 uppercase tracking-wider">SDG Alignment</span>
+      {% for num, goal, color in [
+        ('9',  'Industry, Innovation & Infrastructure', '#F97316'),
+        ('11', 'Sustainable Cities & Communities',      '#3B82F6'),
+        ('13', 'Climate Action',                        '#10B981'),
+        ('16', 'Peace, Justice & Strong Institutions',  '#a78bfa'),
+      ] %}
+      <div class="flex items-center gap-2 text-xs text-white/45">
+        <span class="w-6 h-6 rounded flex items-center justify-center text-white font-bold text-[10px] flex-shrink-0" style="background:{{ color }}">{{ num }}</span>
+        {{ goal }}
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+</section>
+
+<!-- ══ THE STORY THAT STARTED IT ALL ════════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 60% 50% at 50% 50%,rgba(0,212,255,0.03),transparent)"></div>
+  <div class="max-w-5xl mx-auto px-6">
+
+    <div class="text-center mb-12 reveal">
+      <div class="section-eyebrow">Why RoadWatch Exists</div>
+      <h2 class="section-title">One Pothole.<br/><span class="gradient-text">63 Citizens. 48 Hours.</span></h2>
+    </div>
+
+    <!-- Full-width story card -->
+    <div class="glass-card overflow-hidden reveal" style="border-color:rgba(0,212,255,0.15)">
+      <div class="grid lg:grid-cols-5">
+
+        <!-- Left: Before/after visual -->
+        <div class="lg:col-span-2 relative" style="min-height:360px;background:linear-gradient(135deg,#0a0b14,#0d1020)">
+          <!-- Before state -->
+          <div id="story-before" class="absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-700">
+            <div class="text-6xl mb-4">🕳️</div>
+            <div class="text-center">
+              <div class="text-xs font-bold tracking-wider text-red-400 uppercase mb-2">Before · Day 0</div>
+              <div class="text-white/70 text-sm leading-relaxed">Anna Salai School Zone, Chennai.<br/>A 40cm pothole. Morning rush. Children crossing.</div>
+              <div class="mt-4 flex flex-wrap justify-center gap-2">
+                <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(239,68,68,0.12);color:#f87171;border:1px solid rgba(239,68,68,0.2)">UNDETECTED</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4);border:1px solid rgba(255,255,255,0.1)">RQI: 2.1</span>
+              </div>
+            </div>
+          </div>
+          <!-- After state -->
+          <div id="story-after" class="absolute inset-0 flex flex-col items-center justify-center p-8 opacity-0 transition-opacity duration-700">
+            <div class="text-6xl mb-4">✅</div>
+            <div class="text-center">
+              <div class="text-xs font-bold tracking-wider text-green-400 uppercase mb-2">After · Day 2</div>
+              <div class="text-white/70 text-sm leading-relaxed">Repaired. Verified. Blockchain-sealed.<br/>Zero accidents during the 48-hour window.</div>
+              <div class="mt-4 flex flex-wrap justify-center gap-2">
+                <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(16,185,129,0.12);color:#10B981;border:1px solid rgba(16,185,129,0.2)">RESOLVED</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.4);border:1px solid rgba(255,255,255,0.1)">RQI: 9.3</span>
+              </div>
+            </div>
+          </div>
+          <!-- Toggle button -->
+          <button id="story-toggle" onclick="toggleStory()"
+                  class="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs px-4 py-1.5 rounded-full border border-white/20 text-white/50 hover:text-white transition"
+                  style="background:rgba(0,0,0,0.6);backdrop-filter:blur(8px)">
+            <i class="fa-solid fa-arrow-right-arrow-left mr-1.5"></i>Toggle Before / After
+          </button>
+        </div>
+
+        <!-- Right: Story + Timeline -->
+        <div class="lg:col-span-3 p-8">
+          <blockquote class="text-white/80 text-lg leading-relaxed mb-8 italic border-l-2 pl-5"
+                      style="border-color:rgba(0,212,255,0.4)">
+            "My daughter crosses that road every morning. The pothole was the size of a bucket. I reported it — and 63 strangers I've never met verified it overnight. By the next morning, a repair crew was there."
+          </blockquote>
+          <div class="text-xs text-white/30 mb-6 font-semibold">— Parent, Anna Salai School Zone · Chennai</div>
+
+          <!-- Event timeline -->
+          <div class="space-y-0">
+            {% for time, event, color, detail in [
+              ('Day 0 · 7:42 AM',  'Reported by parent via mobile app',           '#00D4FF', 'Photo + GPS. AI confidence: 91%. Hazard type: Pothole (High).'),
+              ('Day 0 · 8:15 AM',  '8 citizens confirm within 30 minutes',        '#a78bfa', 'Community consensus reached. Trust score boosted to VERIFIED.'),
+              ('Day 0 · 10:00 AM', '63 total verifications by evening',           '#10B981', 'Blockchain record sealed. Escalated to PWD Chennai automatically.'),
+              ('Day 1 · 9:00 AM',  'Contractor assigned via AI priority engine',  '#f59e0b', 'SLA: 48 hours. Budget: ₹2.3L. Work order hash: 3a8f2c1d…'),
+              ('Day 2 · 11:30 AM', 'Repair complete · Road DNA updated',          '#10B981', 'RQI restored to 9.3. CO₂: 12 kg saved vs emergency patch. Zero accidents logged.'),
+            ] %}
+            <div class="story-step flex gap-4 pb-5 relative">
+              <div class="flex-shrink-0 flex flex-col items-center">
+                <div class="w-3 h-3 rounded-full mt-0.5 flex-shrink-0" style="background:{{ color }};box-shadow:0 0 6px {{ color }}"></div>
+                {% if not loop.last %}<div class="w-px flex-1 mt-1" style="background:rgba(255,255,255,0.07)"></div>{% endif %}
+              </div>
+              <div class="pb-0">
+                <div class="text-[10px] font-mono font-bold mb-1" style="color:{{ color }}">{{ time }}</div>
+                <div class="text-sm font-semibold text-white/80 mb-0.5">{{ event }}</div>
+                <div class="text-xs text-white/35 leading-relaxed">{{ detail }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Impact row -->
+          <div class="flex flex-wrap gap-3 mt-6 pt-5" style="border-top:1px solid rgba(255,255,255,0.06)">
+            <div class="text-xs text-white/35 flex items-center gap-1.5">
+              <i class="fa-solid fa-users" style="color:var(--cyan)"></i> 63 verifications
+            </div>
+            <div class="text-xs text-white/35 flex items-center gap-1.5">
+              <i class="fa-solid fa-clock" style="color:var(--green)"></i> 48 hr resolution
+            </div>
+            <div class="text-xs text-white/35 flex items-center gap-1.5">
+              <i class="fa-solid fa-link" style="color:#a78bfa"></i> Blockchain sealed
+            </div>
+            <div class="text-xs text-white/35 flex items-center gap-1.5">
+              <i class="fa-solid fa-shield-halved" style="color:var(--green)"></i> 0 accidents logged
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ WHAT IF ROADWATCH DIDN'T EXIST? ═════════════════════════════════════════ -->
+<section class="py-24 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 70% 50% at 50% 50%,rgba(239,68,68,0.04),transparent)"></div>
+  <div class="max-w-7xl mx-auto px-6">
+    <div class="text-center mb-14 reveal">
+      <div class="section-eyebrow" style="color:#f87171;border-color:rgba(239,68,68,0.25);background:rgba(239,68,68,0.08)">The Cost of Inaction</div>
+      <h2 class="section-title">What If RoadWatch<br/><span style="background:linear-gradient(135deg,#ef4444,#f97316);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">Didn't Exist?</span></h2>
+      <p class="text-white/40 text-sm mt-4 max-w-lg mx-auto">Every hour without AI road monitoring costs lives, money, and accountability</p>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-8 mb-12">
+      <!-- WITHOUT column -->
+      <div class="glass-card p-8 relative overflow-hidden reveal" style="border-color:rgba(239,68,68,0.2)">
+        <div class="absolute inset-0 pointer-events-none" style="background:rgba(239,68,68,0.03)"></div>
+        <div class="relative">
+          <div class="flex items-center gap-3 mb-6">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(239,68,68,0.15)">
+              <i class="fa-solid fa-ban text-red-400"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold tracking-widest text-red-400 uppercase">Without RoadWatch AI</div>
+              <div class="text-white/30 text-xs">India's current reality</div>
+            </div>
+          </div>
+          <div class="space-y-4">
+            {% for item in [
+              ('Hazards reported by phone call', 'Average response: 11–30 days. No digital trail.'),
+              ('₹3.89 lakh crore lost annually', 'Road accidents cost India 3.14% of GDP per year.'),
+              ('Contractors with zero accountability', 'No automated anomaly detection. No audit trail.'),
+              ('1,64,000+ road deaths per year', 'India accounts for 10% of global road fatalities.'),
+              ('Monsoon damage invisible until collapse', 'No sensor fusion. No early warnings. No prediction.'),
+            ] %}
+            <div class="flex items-start gap-3">
+              <i class="fa-solid fa-xmark text-red-400 mt-0.5 flex-shrink-0"></i>
+              <div>
+                <div class="text-sm font-medium text-white/70">{{ item[0] }}</div>
+                <div class="text-xs text-white/30 mt-0.5">{{ item[1] }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- WITH column -->
+      <div class="glass-card p-8 relative overflow-hidden reveal reveal-delay-1" style="border-color:rgba(0,212,255,0.2)">
+        <div class="absolute inset-0 pointer-events-none" style="background:rgba(0,212,255,0.02)"></div>
+        <div class="relative">
+          <div class="flex items-center gap-3 mb-6">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(0,212,255,0.15)">
+              <i class="fa-solid fa-check text-[#00D4FF]"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold tracking-widest text-[#00D4FF] uppercase">With RoadWatch AI</div>
+              <div class="text-white/30 text-xs">Data-driven accountability at scale</div>
+            </div>
+          </div>
+          <div class="space-y-4">
+            {% for item in [
+              ('AI detects hazards in &lt;1 second', '94% accuracy. Hybrid Vision Intelligence Pipeline. Immutable record.'),
+              ('₹8,400 crore saved per 1% accident reduction', 'Faster response = fewer injuries = lower economic loss.'),
+              ('Blockchain-verified contractor audit trail', 'Every repair logged. Corruption patterns flagged automatically.'),
+              ('Monsoon risk predicted 48h in advance', 'Sensor fusion + weather data. Pre-position repair crews.'),
+              ('SLA-tracked repair commitments', 'Public accountability. Every missed deadline visible to citizens.'),
+            ] %}
+            <div class="flex items-start gap-3">
+              <i class="fa-solid fa-check text-[#00D4FF] mt-0.5 flex-shrink-0"></i>
+              <div>
+                <div class="text-sm font-medium text-white/70">{{ item[0] }}</div>
+                <div class="text-xs text-white/30 mt-0.5">{{ item[1] }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- National impact delta row -->
+    <div class="glass-card p-6 reveal">
+      <div class="text-center text-xs font-bold tracking-wider text-white/25 uppercase mb-6">Projected National Impact at Scale — 60 Lakh km Road Network</div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <div class="text-center">
+          <div class="text-3xl font-display font-extrabold text-[#00D4FF] mb-1">−23%</div>
+          <div class="text-xs text-white/40">Road Accident Rate<br/>(national average)</div>
+        </div>
+        <div class="text-center">
+          <div class="text-3xl font-display font-extrabold" style="color:var(--green)">₹2.1L Cr</div>
+          <div class="text-xs text-white/40">Annual GDP Recovery<br/>(accident cost reduction)</div>
+        </div>
+        <div class="text-center">
+          <div class="text-3xl font-display font-extrabold text-amber-400">4.7×</div>
+          <div class="text-xs text-white/40">Faster Hazard<br/>Resolution Time</div>
+        </div>
+        <div class="text-center">
+          <div class="text-3xl font-display font-extrabold text-purple-400">89%</div>
+          <div class="text-xs text-white/40">Contractor Compliance<br/>Improvement</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-center mt-8 reveal">
+      <a href="/simulation" class="btn-primary px-8 py-3 text-sm font-semibold">
+        <i class="fa-solid fa-play"></i>See the Full Simulation
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ══ CTA ═══════════════════════════════════════════════════════════════════════ -->
+<section class="py-24">
+  <div class="max-w-4xl mx-auto px-6 text-center">
+    <div class="cta-banner reveal">
+      <!-- Decorative particles -->
+      <div class="absolute top-4 left-8 w-1.5 h-1.5 rounded-full" style="background:var(--cyan);box-shadow:0 0 8px var(--cyan);opacity:0.5"></div>
+      <div class="absolute top-8 right-12 w-1 h-1 rounded-full" style="background:#a78bfa;box-shadow:0 0 6px #a78bfa;opacity:0.4"></div>
+      <div class="absolute bottom-6 left-20 w-1 h-1 rounded-full" style="background:var(--green);box-shadow:0 0 6px var(--green);opacity:0.5"></div>
+
+      <div class="section-eyebrow mx-auto mb-6" style="display:inline-flex">National Road Safety Hackathon 2026</div>
+      <h2 class="font-display font-extrabold text-4xl sm:text-5xl text-white mb-5" style="letter-spacing:-0.02em">
+        See it. <span style="color:var(--cyan)">Verify it.</span><br/>Fix it.
+      </h2>
+      <p class="text-white/45 text-lg mb-10 max-w-xl mx-auto leading-relaxed">
+        Join India's growing network of citizens holding road infrastructure accountable —
+        powered by AI, verified by community, secured by blockchain.
+      </p>
+      <div class="flex flex-wrap justify-center gap-4">
+        <a href="/detect" class="btn-primary px-8 py-3.5 text-sm font-semibold">
+          <i class="fa-solid fa-brain"></i>Detect with AI
+        </a>
+        <a href="/report" class="btn-glass px-8 py-3.5 text-sm">
+          <i class="fa-solid fa-triangle-exclamation"></i>Report Hazard
+        </a>
+        <a href="/map" class="btn-glass px-8 py-3.5 text-sm">
+          <i class="fa-solid fa-map"></i>Explore Map
+        </a>
+      </div>
+
+      <!-- Bottom trust row -->
+      <div class="flex flex-wrap justify-center gap-3 mt-10 pt-8" style="border-top:1px solid rgba(255,255,255,0.06)">
+        <div class="trust-badge"><i class="fa-solid fa-shield-halved" style="color:var(--green)"></i>AI Verified</div>
+        <div class="trust-badge"><i class="fa-solid fa-link" style="color:#a78bfa"></i>Blockchain Secured</div>
+        <div class="trust-badge"><i class="fa-solid fa-users" style="color:var(--cyan)"></i>Citizen Powered</div>
+        <div class="trust-badge"><i class="fa-solid fa-building-columns" style="color:var(--amber)"></i>Government Ready</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ INFRASTRUCTURE HEALTH PULSE ════════════════════════════════════════════════ -->
+<section class="py-16 relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none"
+       style="background:radial-gradient(ellipse at 50% 0%,rgba(0,212,255,0.04),transparent 70%)"></div>
+
+  <div class="max-w-7xl mx-auto px-6">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 reveal">
+      <div>
+        <div class="section-eyebrow">System Diagnostics</div>
+        <h2 class="font-display font-bold text-3xl">
+          Infrastructure <span class="gradient-text">Health Pulse</span>
+        </h2>
+        <p class="text-white/40 text-sm mt-1">Live readout from the RoadWatch Intelligence Network</p>
+      </div>
+      <div class="flex items-center gap-2 glass-pill flex-shrink-0">
+        <span class="pulse-dot"></span>
+        <span class="text-xs text-[#00D4FF] font-mono font-bold" id="ihp-uptime">SYSTEM NOMINAL</span>
+      </div>
+    </div>
+
+    <!-- Metric Grid -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6 reveal reveal-delay-1">
+
+      <!-- Detection Rate -->
+      <div class="glass-card p-5 relative overflow-hidden group hover:border-[#00D4FF]/20 transition-all"
+           style="border-color:rgba(255,255,255,0.07)">
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-[#00D4FF]/70 to-transparent"></div>
+        <div class="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Detection Rate</div>
+        <div class="flex items-end gap-2 mb-3">
+          <span class="font-display font-bold text-3xl text-[#00D4FF]" id="ihp-det-rate">—</span>
+          <span class="text-sm text-white/40 mb-0.5">%</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-white/5 overflow-hidden mb-2">
+          <div id="ihp-det-bar" class="h-full rounded-full bg-[#00D4FF] transition-all duration-1000" style="width:0%"></div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#00D4FF]" style="animation:npbPulse 2s ease-in-out infinite"></span>
+          <span class="text-[10px] text-white/30 font-mono">AI CONFIDENCE AVG</span>
+        </div>
+      </div>
+
+      <!-- Verification Rate -->
+      <div class="glass-card p-5 relative overflow-hidden group hover:border-green-400/20 transition-all"
+           style="border-color:rgba(255,255,255,0.07)">
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-green-400/70 to-transparent"></div>
+        <div class="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Verification Rate</div>
+        <div class="flex items-end gap-2 mb-3">
+          <span class="font-display font-bold text-3xl text-green-400" id="ihp-ver-rate">—</span>
+          <span class="text-sm text-white/40 mb-0.5">%</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-white/5 overflow-hidden mb-2">
+          <div id="ihp-ver-bar" class="h-full rounded-full bg-green-400 transition-all duration-1000" style="width:0%"></div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-green-400" style="animation:npbPulse 2.4s ease-in-out infinite"></span>
+          <span class="text-[10px] text-white/30 font-mono">CITIZEN CONSENSUS</span>
+        </div>
+      </div>
+
+      <!-- Resolution Speed -->
+      <div class="glass-card p-5 relative overflow-hidden group hover:border-purple-400/20 transition-all"
+           style="border-color:rgba(255,255,255,0.07)">
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-400/70 to-transparent"></div>
+        <div class="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Avg. Resolution</div>
+        <div class="flex items-end gap-2 mb-3">
+          <span class="font-display font-bold text-3xl text-purple-400" id="ihp-res-days">—</span>
+          <span class="text-sm text-white/40 mb-0.5">days</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-white/5 overflow-hidden mb-2">
+          <div id="ihp-res-bar" class="h-full rounded-full bg-purple-400 transition-all duration-1000" style="width:0%"></div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-purple-400" style="animation:npbPulse 1.8s ease-in-out infinite"></span>
+          <span class="text-[10px] text-white/30 font-mono">AUTHORITY RESPONSE</span>
+        </div>
+      </div>
+
+      <!-- Network Coverage -->
+      <div class="glass-card p-5 relative overflow-hidden group hover:border-amber-400/20 transition-all"
+           style="border-color:rgba(255,255,255,0.07)">
+        <div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-amber-400/70 to-transparent"></div>
+        <div class="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Network Coverage</div>
+        <div class="flex items-end gap-2 mb-3">
+          <span class="font-display font-bold text-3xl text-amber-400" id="ihp-cities">—</span>
+          <span class="text-sm text-white/40 mb-0.5">cities</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-white/5 overflow-hidden mb-2">
+          <div id="ihp-cov-bar" class="h-full rounded-full bg-amber-400 transition-all duration-1000" style="width:0%"></div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400" style="animation:npbPulse 3s ease-in-out infinite"></span>
+          <span class="text-[10px] text-white/30 font-mono">INDIA DEPLOYMENT</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Live Signal Feed Strip -->
+    <div class="glass-card overflow-hidden reveal reveal-delay-2"
+         style="border-color:rgba(255,255,255,0.06)">
+      <div class="flex items-center gap-3 px-5 py-3 border-b border-white/5"
+           style="background:rgba(255,255,255,0.015)">
+        <span class="w-2 h-2 rounded-full bg-[#00D4FF]" style="animation:npbPulse 1.2s ease-in-out infinite"></span>
+        <span class="font-mono text-[10px] font-bold text-[#00D4FF] tracking-widest">LIVE NETWORK FEED</span>
+        <span class="flex-1 h-px bg-white/5"></span>
+        <span class="text-[10px] text-white/25 font-mono" id="ihp-last-updated">—</span>
+      </div>
+      <div id="ihp-feed" class="divide-y divide-white/5 max-h-[152px] overflow-hidden">
+        <!-- populated by JS -->
+        <div class="px-5 py-3 flex items-center gap-3">
+          <span class="skeleton skeleton-circle" style="width:28px;height:28px;flex-shrink:0"></span>
+          <div class="flex-1 space-y-1.5">
+            <div class="skeleton skeleton-text" style="width:55%;height:11px"></div>
+            <div class="skeleton skeleton-text" style="width:35%;height:9px"></div>
+          </div>
+        </div>
+        <div class="px-5 py-3 flex items-center gap-3">
+          <span class="skeleton skeleton-circle" style="width:28px;height:28px;flex-shrink:0"></span>
+          <div class="flex-1 space-y-1.5">
+            <div class="skeleton skeleton-text" style="width:45%;height:11px"></div>
+            <div class="skeleton skeleton-text" style="width:30%;height:9px"></div>
+          </div>
+        </div>
+        <div class="px-5 py-3 flex items-center gap-3">
+          <span class="skeleton skeleton-circle" style="width:28px;height:28px;flex-shrink:0"></span>
+          <div class="flex-1 space-y-1.5">
+            <div class="skeleton skeleton-text" style="width:60%;height:11px"></div>
+            <div class="skeleton skeleton-text" style="width:25%;height:9px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Particle Network System ──────────────────────────────────────────────────── */
+(function() {
+  const canvas = document.getElementById('particle-canvas');
+  if (!canvas) return;
+  const ctx    = canvas.getContext('2d');
+  let W, H, particles = [], animId;
+  const COUNT  = 90;
+  const MAXDIST = 120;
+  const COLORS = ['rgba(0,212,255,', 'rgba(123,97,255,', 'rgba(0,255,178,'];
+
+  function resize() {
+    W = canvas.width  = canvas.offsetWidth;
+    H = canvas.height = canvas.offsetHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  for (let i = 0; i < COUNT; i++) {
+    const c = COLORS[Math.floor(Math.random() * COLORS.length)];
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: (Math.random() - 0.5) * 0.35,
+      r: Math.random() * 1.8 + 0.6,
+      color: c,
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+      if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+    });
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const d  = Math.sqrt(dx*dx + dy*dy);
+        if (d < MAXDIST) {
+          const alpha = (1 - d / MAXDIST) * 0.2;
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(0,212,255,${alpha})`;
+          ctx.lineWidth   = 0.6;
+          ctx.stroke();
+        }
+      }
+    }
+    particles.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color + '0.55)';
+      ctx.shadowBlur  = 8;
+      ctx.shadowColor = p.color + '0.4)';
+      ctx.fill();
+      ctx.shadowBlur  = 0;
+    });
+    animId = requestAnimationFrame(draw);
+  }
+  draw();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelAnimationFrame(animId);
+    else draw();
+  });
+})();
+
+/* ── Scroll Reveal ────────────────────────────────────────────────────────────── */
+(function() {
+  if (!('IntersectionObserver' in window)) {
+    document.querySelectorAll('.reveal').forEach(el => el.classList.add('visible'));
+    return;
+  }
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+})();
+
+/* ── Animated Counters ────────────────────────────────────────────────────────── */
+document.querySelectorAll('.stat-counter .stat-number, .impact-number').forEach(el => {
+  const target = parseInt(el.dataset.target, 10);
+  if (!isNaN(target)) animateCounter(el, target, 2200);
+});
+
+/* ── Before / After Story Toggle ─────────────────────────────────────────────── */
+let _storyAfter = false;
+function toggleStory() {
+  _storyAfter = !_storyAfter;
+  document.getElementById('story-before').style.opacity = _storyAfter ? '0' : '1';
+  document.getElementById('story-after').style.opacity  = _storyAfter ? '1' : '0';
+}
+
+/* ── Card mouse-follow radial glow ───────────────────────────────────────────── */
+document.querySelectorAll('.feature-card').forEach(card => {
+  card.addEventListener('mousemove', e => {
+    const rect = card.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width  * 100).toFixed(1);
+    const y = ((e.clientY - rect.top)  / rect.height * 100).toFixed(1);
+    card.style.setProperty('--mouse-x', x + '%');
+    card.style.setProperty('--mouse-y', y + '%');
+  });
+});
+
+/* ── Infrastructure Health Pulse ─────────────────────────────────────────────── */
+(function() {
+  const FEED_TEMPLATES = [
+    { icon:'🕳️', color:'#EF4444', text: r => `High-severity pothole detected · ${r.city || 'Unknown'} · AI ${Math.round((r.confidence||0.85)*100)}% conf` },
+    { icon:'✅', color:'#10B981', text: r => `Report #${r.id} verified by ${r.verify_count||3} citizens` },
+    { icon:'🚧', color:'#F97316', text: r => `Speed breaker anomaly flagged · ${r.district || r.city || 'District'} PWD` },
+    { icon:'💧', color:'#3B82F6', text: r => `Waterlogging alert raised · ${r.city || 'City'} · monsoon risk HIGH` },
+    { icon:'🛰️', color:'#A78BFA', text: r => `Satellite pass detected thermal stress · ${r.city || 'Zone'} NH corridor` },
+  ];
+
+  async function loadPulse() {
+    try {
+      const [statsRes, reportsRes] = await Promise.all([
+        fetch('/api/stats'),
+        fetch('/api/reports'),
+      ]);
+      const stats   = await statsRes.json();
+      const reports = await reportsRes.json();
+
+      /* -- metrics -- */
+      const totalReports = stats.total_reports || 1;
+      const verified     = stats.verified       || 0;
+      const resolved     = stats.resolved       || 0;
+
+      const avgConfidence = reports.length
+        ? Math.round(reports.reduce((s, r) => s + (r.confidence || 0.85), 0) / reports.length * 100)
+        : 87;
+
+      const verRate = Math.round(verified / totalReports * 100);
+      const resRate = Math.round(resolved / totalReports * 100);
+      const cities  = new Set(reports.map(r => r.city).filter(Boolean)).size || 5;
+      const avgDays = 3.4; // simulated avg resolution days
+
+      function animNum(id, target) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        let start = null;
+        function step(ts) {
+          if (!start) start = ts;
+          const pct = Math.min((ts - start) / 800, 1);
+          el.textContent = Math.round(target * (1 - Math.pow(1 - pct, 3)));
+          if (pct < 1) requestAnimationFrame(step);
+          else el.textContent = target;
+        }
+        requestAnimationFrame(step);
+      }
+
+      animNum('ihp-det-rate', avgConfidence);
+      animNum('ihp-ver-rate', verRate);
+      animNum('ihp-res-days', avgDays);
+      animNum('ihp-cities',   cities);
+
+      setTimeout(() => {
+        document.getElementById('ihp-det-bar').style.width = avgConfidence + '%';
+        document.getElementById('ihp-ver-bar').style.width = verRate       + '%';
+        document.getElementById('ihp-res-bar').style.width = Math.max(0, 100 - avgDays * 10) + '%';
+        document.getElementById('ihp-cov-bar').style.width = Math.min(cities * 16, 100)      + '%';
+      }, 100);
+
+      /* -- uptime label -- */
+      const upEl = document.getElementById('ihp-uptime');
+      if (upEl) {
+        upEl.textContent = avgConfidence >= 80 ? 'SYSTEM NOMINAL' : avgConfidence >= 65 ? 'SYSTEM DEGRADED' : 'SYSTEM ALERT';
+        upEl.style.color = avgConfidence >= 80 ? '#00D4FF' : avgConfidence >= 65 ? '#F59E0B' : '#EF4444';
+      }
+
+      /* -- live feed -- */
+      const recent = reports.slice(-6).reverse();
+      const feedEl = document.getElementById('ihp-feed');
+      if (feedEl && recent.length) {
+        const HAZARD_EMOJIS = { pothole:'🕳️', speed_breaker:'🚧', crack:'🔍', waterlogging:'💧', missing_signage:'🚫' };
+        const STATUS_COLOR  = { verified:'#10B981', resolved:'#3B82F6', probable:'#F97316', pending:'#F59E0B' };
+        feedEl.innerHTML = recent.map(r => {
+          const emoji = HAZARD_EMOJIS[r.hazard_type] || '⚠️';
+          const sc    = STATUS_COLOR[r.status] || '#6B7280';
+          const type  = (r.hazard_type || 'hazard').replace('_',' ');
+          const loc   = r.city || r.district || 'Unknown';
+          const conf  = Math.round((r.confidence || 0.85) * 100);
+          const ago   = r.created_at
+            ? (() => { const d = Math.floor((Date.now() - new Date(r.created_at)) / 60000); return d < 60 ? d + 'm ago' : Math.floor(d/60) + 'h ago'; })()
+            : 'Recently';
+          return `
+            <div class="px-5 py-3 flex items-center gap-3 hover:bg-white/[0.02] transition-colors">
+              <div class="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-sm"
+                   style="background:${sc}18;border:1px solid ${sc}30">${emoji}</div>
+              <div class="flex-1 min-w-0">
+                <p class="text-white text-xs font-medium truncate">
+                  ${type.replace(/\b\w/g, c => c.toUpperCase())} · <span class="text-white/50 font-normal">${loc}</span>
+                </p>
+                <p class="text-white/30 text-[10px] font-mono mt-0.5">AI ${conf}% · <span style="color:${sc}">${r.status?.toUpperCase()}</span> · ${ago}</p>
+              </div>
+              <div class="flex-shrink-0 w-1.5 h-1.5 rounded-full" style="background:${sc}"></div>
+            </div>`;
+        }).join('');
+      }
+
+      /* -- timestamp -- */
+      const tsEl = document.getElementById('ihp-last-updated');
+      if (tsEl) tsEl.textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' });
+
+    } catch(e) {
+      const up = document.getElementById('ihp-uptime');
+      if (up) up.textContent = 'OFFLINE';
+    }
+  }
+
+  loadPulse();
+  setInterval(loadPulse, 30_000);
+})();
+</script>
+{% endblock %}

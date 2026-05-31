@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Open Data Sources — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.35"></div>
+    <div class="blob blob-1" style="opacity:0.09;width:700px;height:700px;top:-150px;right:-250px"></div>
+  </div>
+  <div class="relative max-w-6xl mx-auto px-6 py-10" style="z-index:1">
+
+    <!-- Header -->
+    <div class="mb-10">
+      <div class="section-eyebrow">Transparency · Open Data · Traceability</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-3">
+        Open Data <span class="gradient-text">Sources</span>
+      </h1>
+      <p class="text-white/50 max-w-2xl">
+        Every data point in RoadWatch traces to an official source. Active integrations show live record counts;
+        planned sources are queued for future ingestion from MoRTH, NHAI, and PWD open portals.
+      </p>
+    </div>
+
+    <!-- Status legend -->
+    <div class="flex flex-wrap gap-2 mb-8">
+      {% for status, color, label in [
+        ('active','#10B981','Active — data ingested'),
+        ('partial','#F59E0B','Partial — some records'),
+        ('planned','#00D4FF','Planned — integration built'),
+        ('future','#A78BFA','Future — on roadmap'),
+      ] %}
+      <span class="px-3 py-1 rounded-full text-xs font-mono font-bold border"
+            style="color:{{ color }};border-color:{{ color }}33;background:{{ color }}0d">
+        {{ status | upper }} · {{ label }}
+      </span>
+      {% endfor %}
+    </div>
+
+    <!-- Sources grid -->
+    <div id="sources-grid">
+      <div class="glass-card p-10 text-center text-white/30 text-sm">
+        <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading sources…
+      </div>
+    </div>
+
+    <!-- Future ingestion plan -->
+    <div class="mt-10 glass-card p-6" style="border-color:rgba(0,212,255,0.15)">
+      <h2 class="font-display font-semibold text-white text-lg flex items-center gap-2 mb-4">
+        <i class="fa-solid fa-route text-[#00D4FF]"></i>Ingestion Roadmap
+      </h2>
+      <div class="grid sm:grid-cols-3 gap-5">
+        {% for phase, color, title, items in [
+          ('Phase 1','#10B981','Active (Now)',['NHAI Annual Reports','MoRTH Budget Circulars','State PWD records','GCC / BBMP budgets','PMGSY rural fund data','Citizen RoadWatch reports']),
+          ('Phase 2','#00D4FF','Planned (Q3 2026)',['MoRTH Open Data Portal API','NHAI GIS road geometry','State data.gov.in PWD feeds','Automated CSV refresh pipeline','Confidence auto-upgrade to HIGH']),
+          ('Phase 3','#A78BFA','Future (2027+)',['Real-time NHAI ATMS feed','Satellite road condition AI','Open Government Data (OGD)','Weather + road damage correlation','Cross-state contractor registry']),
+        ] %}
+        <div class="rounded-xl p-4" style="background:{{ color }}06;border:1px solid {{ color }}20">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded"
+                  style="background:{{ color }}18;color:{{ color }}">{{ phase }}</span>
+            <span class="text-white/60 text-sm font-semibold">{{ title }}</span>
+          </div>
+          <ul class="space-y-1.5">
+            {% for item in items %}
+            <li class="flex items-start gap-2 text-xs text-white/50">
+              <i class="fa-solid fa-check text-[8px] mt-1 flex-shrink-0" style="color:{{ color }}"></i>
+              {{ item }}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const STATUS_CFG = {
+  active:  { color: '#10B981', dot: '●', label: 'Active'  },
+  partial: { color: '#F59E0B', dot: '◐', label: 'Partial' },
+  planned: { color: '#00D4FF', dot: '○', label: 'Planned' },
+  future:  { color: '#A78BFA', dot: '◌', label: 'Future'  },
+};
+const TYPE_ICON = {
+  government: 'fa-building-columns',
+  api:        'fa-code',
+  gis:        'fa-map',
+  platform:   'fa-users',
+};
+const CONF_COLOR = {
+  HIGH:            '#10B981',
+  MEDIUM:          '#F59E0B',
+  ESTIMATED:       '#6B7280',
+  'USER REPORTED': '#60A5FA',
+};
+const DATA_TYPE_COLOR = {
+  roads:       '#00D4FF',
+  budgets:     '#10B981',
+  contractors: '#A78BFA',
+  gis:         '#F59E0B',
+  hazards:     '#EF4444',
+  complaints:  '#F97316',
+  maintenance: '#60A5FA',
+};
+
+fetch('/api/data-sources')
+  .then(r => r.json())
+  .then(sources => {
+    const el = document.getElementById('sources-grid');
+    const active  = sources.filter(s => s.status === 'active');
+    const partial = sources.filter(s => s.status === 'partial');
+    const planned = sources.filter(s => s.status === 'planned');
+    const future  = sources.filter(s => s.status === 'future');
+
+    // Summary stats
+    const totalRecords = sources.reduce((a, s) => a + (s.record_count || 0), 0);
+    el.innerHTML = `
+      <!-- Stats -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+        ${[
+          [sources.length,      '#00D4FF', 'fa-database',         'Total Sources'],
+          [active.length,       '#10B981', 'fa-circle-check',     'Active'],
+          [planned.length,      '#F59E0B', 'fa-clock',            'Planned'],
+          [totalRecords + '+',  '#A78BFA', 'fa-file-lines',       'Records Indexed'],
+        ].map(([v,c,i,l]) => `
+        <div class="glass-card p-4 text-center">
+          <div class="w-8 h-8 rounded-lg mx-auto mb-2 flex items-center justify-center"
+               style="background:${c}12;border:1px solid ${c}25">
+            <i class="fa-solid ${i} text-xs" style="color:${c}"></i>
+          </div>
+          <div class="font-display font-bold text-xl text-white">${v}</div>
+          <div class="text-white/35 text-xs mt-0.5">${l}</div>
+        </div>`).join('')}
+      </div>
+      <!-- Source cards by status group -->
+      ${renderGroup('Active Data Sources', active, '#10B981')}
+      ${renderGroup('Partial / Community Sources', partial, '#F59E0B')}
+      ${renderGroup('Planned Integrations', planned, '#00D4FF')}
+      ${renderGroup('Future Roadmap', future, '#A78BFA')}
+    `;
+  });
+
+function renderGroup(title, sources, color) {
+  if (!sources.length) return '';
+  return `
+    <div class="mb-8">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="h-px flex-1" style="background:${color}30"></div>
+        <span class="text-xs font-mono font-bold uppercase tracking-widest" style="color:${color}">${title}</span>
+        <div class="h-px flex-1" style="background:${color}30"></div>
+      </div>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        ${sources.map(s => renderCard(s)).join('')}
+      </div>
+    </div>`;
+}
+
+function renderCard(s) {
+  const cfg  = STATUS_CFG[s.status] || STATUS_CFG.future;
+  const icon = TYPE_ICON[s.source_type] || 'fa-file-lines';
+  const cc   = CONF_COLOR[s.confidence] || '#6B7280';
+  const types = (s.data_types || '').split(',').filter(Boolean).map(t => {
+    const tc = DATA_TYPE_COLOR[t.trim()] || '#6B7280';
+    return `<span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded"
+                  style="background:${tc}15;color:${tc};border:1px solid ${tc}20">${t.trim()}</span>`;
+  }).join('');
+  const recordStr = s.record_count > 0 ? `${s.record_count.toLocaleString()} records` : 'Not yet connected';
+  return `
+  <div class="glass-card p-5" style="border-color:${cfg.color}15">
+    <div class="flex items-start gap-3 mb-3">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+           style="background:${cfg.color}12;border:1px solid ${cfg.color}25">
+        <i class="fa-solid ${icon} text-sm" style="color:${cfg.color}"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="font-semibold text-white text-sm leading-tight">${s.source_name}</div>
+        <div class="text-white/30 text-[10px] mt-0.5 capitalize">${s.source_type.replace('_',' ')}</div>
+      </div>
+      <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded flex-shrink-0"
+            style="background:${cfg.color}12;color:${cfg.color};border:1px solid ${cfg.color}25">
+        ${cfg.dot} ${cfg.label}
+      </span>
+    </div>
+    <p class="text-white/40 text-xs mb-3 leading-relaxed">${s.description}</p>
+    <!-- Data types -->
+    <div class="flex flex-wrap gap-1 mb-3">${types}</div>
+    <!-- Stats row -->
+    <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+      <div class="bg-white/[0.03] rounded-lg px-2.5 py-2">
+        <div class="text-white/25 text-[9px] font-mono uppercase mb-0.5">Records</div>
+        <div class="text-white/70 font-medium">${recordStr}</div>
+      </div>
+      <div class="bg-white/[0.03] rounded-lg px-2.5 py-2">
+        <div class="text-white/25 text-[9px] font-mono uppercase mb-0.5">Last Sync</div>
+        <div class="text-white/70 font-medium">${s.last_sync}</div>
+      </div>
+    </div>
+    <!-- Confidence -->
+    <div class="flex items-center justify-between">
+      <div class="text-[10px] font-mono font-bold px-2 py-0.5 rounded"
+           style="background:${cc}12;color:${cc};border:1px solid ${cc}20">
+        ${s.confidence === 'HIGH' ? '✓' : s.confidence === 'USER REPORTED' ? '👤' : s.confidence === 'ESTIMATED' ? '~' : '?'}
+        ${s.confidence}
+      </div>
+      ${s.url && s.url.startsWith('http') && s.status === 'active' ? `
+      <a href="${s.url}" target="_blank" rel="noopener"
+         class="text-[10px] text-white/25 hover:text-[#00D4FF] transition">
+        <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>Source
+      </a>` : ''}
+    </div>
+    ${s.notes ? `<div class="mt-2 text-[10px] text-white/20 italic">${s.notes}</div>` : ''}
+  </div>`;
+}
+</script>
+{% endblock %}

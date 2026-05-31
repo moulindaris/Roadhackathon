@@ -1,0 +1,408 @@
+{% extends "base.html" %}
+{% block title %}Blockchain Ledger — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<style>
+  @keyframes blockAppear { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes chainPulse  { 0%,100%{box-shadow:0 0 0 0 rgba(124,58,237,0.4)} 50%{box-shadow:0 0 0 6px rgba(124,58,237,0)} }
+
+  .block-card {
+    background:rgba(124,58,237,0.04);
+    border:1px solid rgba(124,58,237,0.12);
+    border-radius:14px;
+    padding:14px 16px;
+    transition:border-color 0.2s, background 0.2s;
+    animation:blockAppear 0.3s ease both;
+    cursor:pointer;
+  }
+  .block-card:hover { border-color:rgba(124,58,237,0.35);background:rgba(124,58,237,0.08); }
+  .chain-link {
+    display:flex;align-items:center;justify-content:center;height:18px;
+    color:rgba(124,58,237,0.3);font-size:11px;
+  }
+  .hash-chip {
+    font-family:'JetBrains Mono',monospace;
+    font-size:10px;
+    color:rgba(255,255,255,0.35);
+    background:rgba(255,255,255,0.04);
+    border:1px solid rgba(255,255,255,0.07);
+    border-radius:6px;
+    padding:2px 8px;
+    letter-spacing:0.03em;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    max-width:200px;
+    display:inline-block;
+    vertical-align:middle;
+  }
+  .integrity-ok   { color:#10B981;border-color:rgba(16,185,129,0.3);background:rgba(16,185,129,0.06); }
+  .integrity-fail { color:#EF4444;border-color:rgba(239,68,68,0.3);background:rgba(239,68,68,0.06); }
+
+  .event-badge {
+    display:inline-flex;align-items:center;gap:4px;
+    padding:2px 8px;border-radius:20px;
+    font-size:10px;font-weight:700;border:1px solid;
+  }
+  #detail-panel { transition:transform 0.3s ease; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.3"></div>
+    <div class="blob blob-1" style="opacity:0.07;width:700px;height:700px;top:-100px;right:-200px"></div>
+  </div>
+
+  <div class="relative max-w-7xl mx-auto px-6 py-10" style="z-index:1">
+
+    <!-- Header -->
+    <div class="mb-10">
+      <div class="section-eyebrow">Tamper-Proof · Transparent · Immutable</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-3">
+        Blockchain <span class="gradient-text">Transparency Ledger</span>
+      </h1>
+      <p class="text-white/50 max-w-2xl">
+        Every report submission, community verification, authority forward, and repair completion is
+        hashed into an immutable chain. Tampering with any record breaks the chain — proving accountability.
+      </p>
+    </div>
+
+    <!-- Chain integrity banner -->
+    <div id="integrity-banner" class="glass-card p-5 mb-8 flex items-center gap-4 border">
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
+           style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3)">
+        <i class="fa-solid fa-shield-halved text-green-400 text-xl" id="integrity-icon"></i>
+      </div>
+      <div class="flex-1">
+        <div class="font-semibold text-white" id="integrity-title">Verifying chain integrity…</div>
+        <div class="text-white/40 text-sm mt-0.5" id="integrity-sub">Loading blockchain records…</div>
+      </div>
+      <div class="flex items-center gap-3 flex-shrink-0">
+        <div class="text-center">
+          <div class="font-display font-bold text-2xl text-white" id="stat-total">—</div>
+          <div class="text-white/30 text-xs">Total Blocks</div>
+        </div>
+        <div class="w-px h-10 bg-white/10"></div>
+        <div class="text-center">
+          <div class="font-display font-bold text-2xl text-green-400" id="stat-valid">—</div>
+          <div class="text-white/30 text-xs">Valid</div>
+        </div>
+        <div class="w-px h-10 bg-white/10"></div>
+        <div class="text-center">
+          <div class="font-display font-bold text-2xl text-red-400" id="stat-broken">—</div>
+          <div class="text-white/30 text-xs">Broken</div>
+        </div>
+        <button onclick="runIntegrityCheck()"
+                class="ml-2 px-4 py-2 rounded-xl text-xs font-semibold transition"
+                style="background:rgba(124,58,237,0.1);border:1px solid rgba(124,58,237,0.25);color:#a78bfa">
+          <i class="fa-solid fa-rotate mr-1.5"></i>Re-verify
+        </button>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8" id="event-stats">
+      <!-- populated by JS -->
+    </div>
+
+    <!-- Layout: block chain + detail panel -->
+    <div class="grid lg:grid-cols-3 gap-6">
+
+      <!-- Block chain list -->
+      <div class="lg:col-span-2">
+        <!-- Filter + search -->
+        <div class="flex flex-wrap gap-2 mb-4 items-center">
+          <select id="filter-type" class="bg-[#0D0E1A] border border-white/10 rounded-xl px-3 py-2 text-xs text-white/70 focus:outline-none focus:border-purple-400/40">
+            <option value="">All Event Types</option>
+            <option value="report_submitted">Report Submitted</option>
+            <option value="community_verified">Community Verified</option>
+            <option value="authority_forwarded">Authority Forwarded</option>
+            <option value="repair_completed">Repair Completed</option>
+          </select>
+          <div class="relative flex-1 min-w-48">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-white/30 text-xs"></i>
+            <input id="filter-hash" type="text" placeholder="Search hash or block ID…"
+                   class="w-full bg-transparent border border-white/10 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-white/25 focus:outline-none focus:border-purple-400/40"/>
+          </div>
+          <span class="text-white/30 text-xs" id="block-count">— blocks</span>
+        </div>
+
+        <div id="block-list" class="space-y-0.5 max-h-[680px] overflow-y-auto pr-1">
+          <!-- genesis + blocks populated by JS -->
+        </div>
+
+        <button id="load-more-btn" class="mt-4 w-full py-2.5 rounded-xl text-sm text-white/40 border border-white/8 hover:text-white/60 hover:border-white/15 transition hidden"
+                onclick="loadMore()">
+          Load more blocks…
+        </button>
+      </div>
+
+      <!-- Detail panel (right) -->
+      <div id="detail-panel" class="lg:col-span-1">
+        <!-- How it works -->
+        <div class="glass-card p-5 mb-5" style="border-color:rgba(124,58,237,0.2)">
+          <h3 class="font-semibold text-white text-sm mb-4 flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-purple-400"></i>How the Chain Works
+          </h3>
+          <div class="space-y-4">
+            {% for icon, color, title, desc in [
+              ('cube','#a78bfa','Each block contains','event type, report ID, timestamp, and a SHA-256 hash of the previous block'),
+              ('link','#00D4FF','Chain linkage','Every block\'s prev_hash equals the previous block\'s hash — breaking any record invalidates all subsequent blocks'),
+              ('shield-halved','#10B981','Tamper proof','Editing a resolved report, reversing a forward, or faking a verification breaks the chain — caught instantly on re-verify'),
+              ('eye','#F59E0B','Public audit','Anyone can re-run the verify endpoint to confirm full chain integrity — no trust required'),
+            ] %}
+            <div class="flex gap-3">
+              <div class="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+                   style="background:{{ color }}12;border:1px solid {{ color }}25">
+                <i class="fa-solid fa-{{ icon }} text-xs" style="color:{{ color }}"></i>
+              </div>
+              <div>
+                <div class="text-white/70 text-xs font-semibold">{{ title }}</div>
+                <div class="text-white/30 text-xs mt-0.5 leading-relaxed">{{ desc }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Selected block detail (empty state) -->
+        <div id="block-detail" class="glass-card p-5" style="border-color:rgba(124,58,237,0.15)">
+          <div id="block-detail-empty" class="text-center py-8">
+            <i class="fa-solid fa-cube text-white/15 text-3xl mb-3 block"></i>
+            <p class="text-white/25 text-sm">Click any block to inspect its hash chain</p>
+          </div>
+          <div id="block-detail-content" class="hidden space-y-4">
+            <!-- filled by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const EVENT_CFG = {
+  report_submitted:    { color: '#00D4FF', icon: 'fa-triangle-exclamation', label: 'Submitted' },
+  community_verified:  { color: '#10B981', icon: 'fa-users',                label: 'Verified'  },
+  authority_forwarded: { color: '#F59E0B', icon: 'fa-paper-plane',          label: 'Forwarded' },
+  repair_completed:    { color: '#a78bfa', icon: 'fa-screwdriver-wrench',   label: 'Repaired'  },
+};
+
+let allBlocks   = [];
+let displayedN  = 30;
+let broken_ids  = new Set();
+
+function shortHash(h) { return h ? h.slice(0,8) + '…' + h.slice(-4) : '—'; }
+
+function timeSince(ts) {
+  if (!ts) return '—';
+  const diff = (Date.now() - new Date(ts)) / 1000;
+  if (diff < 3600)  return Math.floor(diff/60)  + 'm ago';
+  if (diff < 86400) return Math.floor(diff/3600) + 'h ago';
+  return Math.floor(diff/86400) + 'd ago';
+}
+
+async function runIntegrityCheck() {
+  const banner = document.getElementById('integrity-banner');
+  const icon   = document.getElementById('integrity-icon');
+  const title  = document.getElementById('integrity-title');
+  const sub    = document.getElementById('integrity-sub');
+
+  try {
+    const res  = await fetch('/api/blockchain/verify');
+    const data = await res.json();
+    broken_ids = new Set(data.broken || []);
+
+    document.getElementById('stat-total').textContent  = data.total;
+    document.getElementById('stat-valid').textContent  = data.valid;
+    document.getElementById('stat-broken').textContent = (data.broken || []).length;
+
+    if (!data.broken || data.broken.length === 0) {
+      banner.classList.add('integrity-ok');
+      banner.classList.remove('integrity-fail');
+      icon.className  = 'fa-solid fa-shield-halved text-green-400 text-xl';
+      title.textContent = '✓ Chain integrity verified — all ' + data.total + ' blocks intact';
+      sub.textContent   = 'SHA-256 hash chain is unbroken. No tampering detected.';
+    } else {
+      banner.classList.add('integrity-fail');
+      banner.classList.remove('integrity-ok');
+      icon.className  = 'fa-solid fa-shield-xmark text-red-400 text-xl';
+      title.textContent = '⚠ Chain breach detected — ' + data.broken.length + ' block(s) compromised';
+      sub.textContent   = 'Block IDs: ' + data.broken.join(', ') + ' — prev_hash mismatch.';
+    }
+    renderBlocks(getFiltered());
+  } catch (e) {
+    sub.textContent = 'Verification failed: ' + e.message;
+  }
+}
+
+async function loadBlocks() {
+  try {
+  const res  = await fetch('/api/blockchain?limit=200');
+  if (!res.ok) throw new Error(res.status);
+  const data = await res.json();
+  allBlocks  = Array.isArray(data) ? data : (data.records || []);
+  buildEventStats();
+  renderBlocks(getFiltered());
+  if (allBlocks.length > displayedN)
+    document.getElementById('load-more-btn').classList.remove('hidden');
+  runIntegrityCheck();
+  } catch {
+    document.getElementById('bc-grid').innerHTML =
+      '<div class="col-span-3 text-center text-red-400/60 py-12 text-sm">Could not load blockchain records.</div>';
+  }
+}
+
+function buildEventStats() {
+  const counts = {};
+  allBlocks.forEach(b => { counts[b.event_type] = (counts[b.event_type] || 0) + 1; });
+  const el = document.getElementById('event-stats');
+  el.innerHTML = Object.entries(EVENT_CFG).map(([type, cfg]) => {
+    const n = counts[type] || 0;
+    return `<div class="glass-card p-4 text-center">
+      <div class="w-8 h-8 rounded-lg mx-auto mb-2 flex items-center justify-center"
+           style="background:${cfg.color}12;border:1px solid ${cfg.color}25">
+        <i class="fa-solid ${cfg.icon} text-xs" style="color:${cfg.color}"></i>
+      </div>
+      <div class="font-display font-bold text-xl text-white">${n}</div>
+      <div class="text-white/30 text-xs mt-0.5">${cfg.label}</div>
+    </div>`;
+  }).join('');
+}
+
+function getFiltered() {
+  const type  = document.getElementById('filter-type').value;
+  const query = document.getElementById('filter-hash').value.toLowerCase();
+  return allBlocks.filter(b => {
+    if (type  && b.event_type !== type) return false;
+    if (query && !b.block_hash?.includes(query) && !String(b.id).includes(query)) return false;
+    return true;
+  });
+}
+
+function renderBlocks(blocks) {
+  const container = document.getElementById('block-list');
+  const visible   = blocks.slice(0, displayedN);
+  document.getElementById('block-count').textContent = blocks.length + ' blocks';
+
+  if (!blocks.length) {
+    container.innerHTML = '<div class="text-center py-16 text-white/25 text-sm">No blocks match filter</div>';
+    return;
+  }
+
+  container.innerHTML = visible.map((b, i) => {
+    const cfg      = EVENT_CFG[b.event_type] || { color:'#6B7280', icon:'fa-cube', label: b.event_type };
+    const isBroken = broken_ids.has(b.id);
+    const borderC  = isBroken ? 'rgba(239,68,68,0.35)' : cfg.color + '20';
+    const bgC      = isBroken ? 'rgba(239,68,68,0.05)' : '';
+    return `
+      ${i > 0 ? '<div class="chain-link">┆</div>' : ''}
+      <div class="block-card" style="border-color:${borderC};${bgC ? 'background:' + bgC : ''}"
+           onclick="inspectBlock(${b.id})">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+               style="background:${cfg.color}12;border:1px solid ${cfg.color}25">
+            <i class="fa-solid ${cfg.icon} text-xs" style="color:${cfg.color}"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono font-bold" style="color:rgba(255,255,255,0.25)">#${b.id}</span>
+              <span class="event-badge" style="color:${cfg.color};border-color:${cfg.color}25;background:${cfg.color}0d">
+                ${cfg.label}
+              </span>
+              ${isBroken ? '<span class="event-badge" style="color:#EF4444;border-color:#EF444430;background:rgba(239,68,68,0.08)">⚠ BROKEN</span>' : ''}
+            </div>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="hash-chip">${shortHash(b.block_hash)}</span>
+              <span class="text-white/20 text-[10px]">${timeSince(b.created_at)}</span>
+            </div>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <div class="text-white/30 text-[10px]">Report</div>
+            <div class="text-white/60 text-xs font-mono">#${b.report_id || '—'}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function inspectBlock(id) {
+  const b   = allBlocks.find(x => x.id === id);
+  if (!b) return;
+  const cfg      = EVENT_CFG[b.event_type] || { color:'#6B7280', icon:'fa-cube', label: b.event_type };
+  const isBroken = broken_ids.has(b.id);
+  const prev     = allBlocks.find(x => x.block_hash === b.prev_hash);
+
+  document.getElementById('block-detail-empty').classList.add('hidden');
+  const content = document.getElementById('block-detail-content');
+  content.classList.remove('hidden');
+  content.innerHTML = `
+    <div class="flex items-center gap-3 mb-4 pb-4" style="border-bottom:1px solid rgba(255,255,255,0.06)">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center"
+           style="background:${cfg.color}12;border:1px solid ${cfg.color}25">
+        <i class="fa-solid ${cfg.icon}" style="color:${cfg.color}"></i>
+      </div>
+      <div>
+        <div class="text-white font-semibold text-sm">Block #${b.id}</div>
+        <div class="text-white/35 text-xs">${cfg.label}</div>
+      </div>
+      <div class="ml-auto">
+        <span class="text-[10px] font-mono font-bold px-2 py-1 rounded-lg"
+              style="${isBroken ? 'color:#EF4444;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25)' : 'color:#10B981;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2)'}">
+          ${isBroken ? '⚠ BROKEN' : '✓ VALID'}
+        </span>
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      <div>
+        <div class="text-white/25 text-[10px] font-mono uppercase mb-1">Block Hash</div>
+        <code class="text-[10px] font-mono text-purple-300 break-all leading-relaxed block px-2 py-1.5 rounded-lg"
+              style="background:rgba(124,58,237,0.07);border:1px solid rgba(124,58,237,0.12)">${b.block_hash || '—'}</code>
+      </div>
+      <div>
+        <div class="text-white/25 text-[10px] font-mono uppercase mb-1">Prev Hash</div>
+        <code class="text-[10px] font-mono text-white/40 break-all leading-relaxed block px-2 py-1.5 rounded-lg"
+              style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06)">${b.prev_hash || '—'}</code>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <div class="text-white/25 text-[10px] font-mono uppercase mb-1">Report ID</div>
+          <div class="text-white/70 text-sm font-mono">#${b.report_id || '—'}</div>
+        </div>
+        <div>
+          <div class="text-white/25 text-[10px] font-mono uppercase mb-1">Timestamp</div>
+          <div class="text-white/70 text-xs">${b.created_at || '—'}</div>
+        </div>
+      </div>
+      ${b.data_json ? `
+      <div>
+        <div class="text-white/25 text-[10px] font-mono uppercase mb-1">Payload</div>
+        <code class="text-[10px] font-mono text-white/40 break-all leading-relaxed block px-2 py-1.5 rounded-lg max-h-28 overflow-auto"
+              style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06)">${b.data_json}</code>
+      </div>` : ''}
+      ${prev ? `
+      <div class="text-[10px] text-white/25 mt-1 flex items-center gap-1">
+        <i class="fa-solid fa-link text-purple-400/50"></i>Links to block #${prev.id}
+      </div>` : (b.id > 1 ? `<div class="text-[10px] text-red-400/50">⚠ Parent block not found in loaded window</div>` : `<div class="text-[10px] text-white/20"><i class="fa-solid fa-seedling mr-1"></i>Genesis block — chain origin</div>`)}
+    </div>`;
+}
+
+function loadMore() {
+  displayedN += 30;
+  renderBlocks(getFiltered());
+  if (displayedN >= allBlocks.length)
+    document.getElementById('load-more-btn').classList.add('hidden');
+}
+
+document.getElementById('filter-type').addEventListener('change', () => renderBlocks(getFiltered()));
+document.getElementById('filter-hash').addEventListener('input',  () => renderBlocks(getFiltered()));
+
+loadBlocks();
+</script>
+{% endblock %}

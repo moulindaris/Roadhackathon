@@ -1,0 +1,321 @@
+﻿{% extends "base.html" %}
+{% block title %}Sensor Crowdsourcing — RoadWatch AI{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <div class="text-center mb-12">
+      <div class="section-eyebrow">IoT · Crowdsourcing · DeviceMotion</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Vehicle Sensor <span class="gradient-text">Crowdsourcing</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-2xl mx-auto">
+        Turn your phone into a road sensor. Your phone's accelerometer detects bumps and potholes
+        while you drive — every jolt is geotagged and feeds the roughness heatmap.
+      </p>
+    </div>
+
+    <!-- Live sensor panel -->
+    <div class="grid lg:grid-cols-3 gap-6 mb-8">
+
+      <!-- Live readings -->
+      <div class="glass-card p-6 flex flex-col gap-4">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-wave-square text-[#00D4FF]"></i> Live Accelerometer
+        </h3>
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="bg-white/[0.03] rounded-xl p-3">
+            <div class="text-xl font-bold text-blue-400" id="ax">0.00</div>
+            <div class="text-xs text-white/40 mt-1">X (m/s²)</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3">
+            <div class="text-xl font-bold text-green-400" id="ay">0.00</div>
+            <div class="text-xs text-white/40 mt-1">Y (m/s²)</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3">
+            <div class="text-xl font-bold text-purple-400" id="az">0.00</div>
+            <div class="text-xs text-white/40 mt-1">Z (m/s²)</div>
+          </div>
+        </div>
+
+        <div class="bg-white/[0.03] rounded-xl p-4 text-center">
+          <div class="text-3xl font-bold mb-1" id="roughness-display" style="color:#10B981">0.0</div>
+          <div class="text-xs text-white/40">Road Roughness Score (0–100)</div>
+          <div id="roughness-bar" class="mt-3 h-2 rounded-full bg-white/10 overflow-hidden">
+            <div id="roughness-fill" class="h-full rounded-full transition-all duration-300 bg-green-400" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div id="bump-alert" class="hidden glass-card border border-red-500/30 p-3 text-center text-red-400 text-sm font-semibold animate-pulse">
+          <i class="fa-solid fa-triangle-exclamation mr-1"></i> BUMP / POTHOLE DETECTED!
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <button onclick="startSensor()" id="start-btn"
+            class="btn-primary text-sm py-2 flex items-center justify-center gap-2">
+            <i class="fa-solid fa-play"></i> Start Sensing
+          </button>
+          <button onclick="stopSensor()" id="stop-btn" disabled
+            class="btn-glass text-sm py-2 flex items-center justify-center gap-2 opacity-50">
+            <i class="fa-solid fa-stop"></i> Stop Sensing
+          </button>
+        </div>
+
+        <div id="sensor-status" class="text-center text-xs text-white/30">
+          Sensor not started
+        </div>
+      </div>
+
+      <!-- Waveform chart -->
+      <div class="glass-card p-6 lg:col-span-2 flex flex-col">
+        <h3 class="font-display font-semibold text-white mb-1 flex items-center gap-2">
+          <i class="fa-solid fa-chart-area text-purple-400"></i> Vibration Waveform
+        </h3>
+        <p class="text-white/40 text-xs mb-4">Real-time Z-axis acceleration over last 60 samples</p>
+        <canvas id="wave-chart" class="flex-1"></canvas>
+      </div>
+    </div>
+
+    <!-- Session stats -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="kpi-card">
+        <div class="kpi-icon bg-blue-500/10 text-blue-400"><i class="fa-solid fa-location-dot"></i></div>
+        <div class="kpi-value text-blue-400" id="kpi-readings">0</div>
+        <div class="kpi-label">Readings Sent</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-red-500/10 text-red-400"><i class="fa-solid fa-burst"></i></div>
+        <div class="kpi-value text-red-400" id="kpi-bumps">0</div>
+        <div class="kpi-label">Bumps Detected</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-green-500/10 text-green-400"><i class="fa-solid fa-road"></i></div>
+        <div class="kpi-value text-green-400" id="kpi-avg-roughness">—</div>
+        <div class="kpi-label">Avg Roughness</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-purple-500/10 text-purple-400"><i class="fa-solid fa-people-group"></i></div>
+        <div class="kpi-value text-purple-400" id="kpi-total-sensors">—</div>
+        <div class="kpi-label">Total DB Readings</div>
+      </div>
+    </div>
+
+    <!-- Roughness heatmap -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-5 border-b border-white/5 flex items-center justify-between">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-fire text-orange-400"></i> Road Roughness Heatmap
+        </h3>
+        <button onclick="loadHeatmap()" class="btn-glass text-xs px-3 py-1.5">
+          <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+        </button>
+      </div>
+      <div id="sensor-map" style="height:400px;"></div>
+    </div>
+
+    <!-- How it works -->
+    <div class="glass-card p-6">
+      <h3 class="font-display font-semibold text-white mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-circle-info text-[#00D4FF]"></i> How Vehicle Sensor Crowdsourcing Works
+      </h3>
+      <div class="grid sm:grid-cols-3 gap-4 text-sm text-white/60">
+        <div class="flex gap-3">
+          <div class="w-7 h-7 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">1</div>
+          <div><span class="text-white/80 font-medium block mb-1">Tap "Start Sensing"</span>
+            Your phone's accelerometer begins capturing X/Y/Z acceleration 10× per second while you drive.</div>
+        </div>
+        <div class="flex gap-3">
+          <div class="w-7 h-7 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">2</div>
+          <div><span class="text-white/80 font-medium block mb-1">AI Bump Detection</span>
+            Vertical spikes in Z-axis > 12 m/s² are classified as bumps/potholes and geotagged with GPS.</div>
+        </div>
+        <div class="flex gap-3">
+          <div class="w-7 h-7 rounded-full bg-green-500/20 text-green-400 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">3</div>
+          <div><span class="text-white/80 font-medium block mb-1">Crowd Heatmap</span>
+            Readings from all users build a real-time roughness heatmap — hot zones trigger automatic road reports.</div>
+        </div>
+      </div>
+    </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // --- Waveform chart ---
+  const WAVE_LEN = 60;
+  const waveData = Array(WAVE_LEN).fill(0);
+  const waveChart = new Chart(document.getElementById('wave-chart'), {
+    type: 'line',
+    data: {
+      labels: Array(WAVE_LEN).fill(''),
+      datasets: [{
+        label: 'Z-axis (m/s²)',
+        data: waveData,
+        borderColor: '#A78BFA',
+        backgroundColor: '#A78BFA15',
+        borderWidth: 1.5,
+        tension: 0.3,
+        fill: true,
+        pointRadius: 0,
+      }],
+    },
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+      },
+    },
+  });
+
+  // --- State ---
+  let sensing = false, motionHandler = null, geoWatcher = null;
+  let currentLat = null, currentLon = null;
+  let readingsSent = 0, bumpsDetected = 0, roughnessSum = 0;
+  let sendBuf = [], lastSendTs = 0;
+  const BUMP_THRESHOLD = 12;
+  const SEND_INTERVAL  = 2000; // ms
+
+  function roughnessColor(r) {
+    if (r >= 60) return '#EF4444';
+    if (r >= 30) return '#F59E0B';
+    return '#10B981';
+  }
+
+  function updateWave(z) {
+    waveData.shift();
+    waveData.push(z);
+    waveChart.data.datasets[0].data = [...waveData];
+    waveChart.update('none');
+  }
+
+  function startSensor() {
+    if (typeof DeviceMotionEvent === 'undefined') {
+      document.getElementById('sensor-status').textContent = 'DeviceMotion not supported on this device/browser.';
+      return;
+    }
+    // iOS 13+ requires permission
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      DeviceMotionEvent.requestPermission().then(state => {
+        if (state === 'granted') attachSensor();
+        else document.getElementById('sensor-status').textContent = 'Motion permission denied.';
+      });
+    } else {
+      attachSensor();
+    }
+  }
+
+  function attachSensor() {
+    sensing = true;
+    document.getElementById('start-btn').disabled = true;
+    document.getElementById('start-btn').classList.add('opacity-50');
+    document.getElementById('stop-btn').disabled  = false;
+    document.getElementById('stop-btn').classList.remove('opacity-50');
+    document.getElementById('sensor-status').textContent = 'Sensing active — drive slowly for best results';
+
+    geoWatcher = navigator.geolocation.watchPosition(
+      p => { currentLat = p.coords.latitude; currentLon = p.coords.longitude; },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 1000 }
+    );
+
+    motionHandler = e => {
+      const ag = e.accelerationIncludingGravity;
+      if (!ag) return;
+      const x = (ag.x || 0).toFixed(2);
+      const y = (ag.y || 0).toFixed(2);
+      const z = (ag.z || 0).toFixed(2);
+
+      document.getElementById('ax').textContent = x;
+      document.getElementById('ay').textContent = y;
+      document.getElementById('az').textContent = z;
+      updateWave(parseFloat(z));
+
+      const magnitude = Math.sqrt(ag.x**2 + ag.y**2 + ag.z**2);
+      const roughness = Math.min(100, Math.round((Math.abs(ag.z || 0) / 20) * 100));
+      roughnessSum += roughness;
+
+      const color = roughnessColor(roughness);
+      document.getElementById('roughness-display').textContent = roughness;
+      document.getElementById('roughness-display').style.color = color;
+      document.getElementById('roughness-fill').style.width = roughness + '%';
+      document.getElementById('roughness-fill').style.backgroundColor = color;
+
+      const isBump = Math.abs(ag.z || 0) > BUMP_THRESHOLD;
+      const bumpEl = document.getElementById('bump-alert');
+      if (isBump) {
+        bumpsDetected++;
+        document.getElementById('kpi-bumps').textContent = bumpsDetected;
+        bumpEl.classList.remove('hidden');
+        setTimeout(() => bumpEl.classList.add('hidden'), 1500);
+      }
+
+      if (currentLat !== null) {
+        sendBuf.push({ ax: ag.x || 0, ay: ag.y || 0, az: ag.z || 0, roughness, is_bump: isBump });
+        const now = Date.now();
+        if (now - lastSendTs > SEND_INTERVAL && sendBuf.length) {
+          const payload = sendBuf.splice(0)[0]; // send latest
+          lastSendTs = now;
+          fetch('/api/sensor-reading', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat: currentLat, lon: currentLon, ...payload }),
+          }).then(() => {
+            readingsSent++;
+            document.getElementById('kpi-readings').textContent = readingsSent;
+            const avg = readingsSent ? Math.round(roughnessSum / readingsSent) : 0;
+            document.getElementById('kpi-avg-roughness').textContent = avg;
+          });
+        }
+      }
+    };
+    window.addEventListener('devicemotion', motionHandler);
+  }
+
+  function stopSensor() {
+    sensing = false;
+    if (motionHandler) window.removeEventListener('devicemotion', motionHandler);
+    if (geoWatcher !== null) navigator.geolocation.clearWatch(geoWatcher);
+    document.getElementById('start-btn').disabled = false;
+    document.getElementById('start-btn').classList.remove('opacity-50');
+    document.getElementById('stop-btn').disabled  = true;
+    document.getElementById('stop-btn').classList.add('opacity-50');
+    document.getElementById('sensor-status').textContent = 'Sensing stopped. Data saved to heatmap.';
+    loadHeatmap();
+  }
+
+  // --- Map & heatmap ---
+  const map = L.map('sensor-map', { zoomControl: true }).setView([20.5937, 78.9629], 5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO', maxZoom: 19,
+  }).addTo(map);
+  let heatLayer = null;
+
+  async function loadHeatmap() {
+    const res  = await fetch('/api/sensor-heatmap');
+    const data = await res.json();
+    const pts  = (data.points || []).map(p => [p.lat, p.lon, p.roughness / 100]);
+    document.getElementById('kpi-total-sensors').textContent = data.total || 0;
+    if (heatLayer) map.removeLayer(heatLayer);
+    if (pts.length) {
+      heatLayer = L.heatLayer(pts, { radius: 30, blur: 25, maxZoom: 14,
+        gradient: { 0.0: '#10B981', 0.4: '#F59E0B', 0.7: '#F97316', 1.0: '#EF4444' } }).addTo(map);
+    }
+  }
+
+  loadHeatmap();
+</script>
+{% endblock %}

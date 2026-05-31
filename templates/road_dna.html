@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+{% block title %}Road DNA Profiles — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .dna-card { background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:20px;transition:border-color 0.2s; }
+  .dna-card:hover { border-color:rgba(0,212,255,0.25); }
+  .dna-helix { font-size:28px;margin-bottom:8px; }
+  .health-ring { width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0; }
+  .attr-bar { height:4px;border-radius:4px;background:rgba(255,255,255,0.06);overflow:hidden;margin-top:4px; }
+  .attr-fill { height:100%;border-radius:4px;transition:width 0.8s ease; }
+  .dna-badge { display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:600;border:1px solid; }
+  @keyframes helixSpin { 0%{letter-spacing:0em} 50%{letter-spacing:0.08em} 100%{letter-spacing:0em} }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.3"></div>
+    <div class="blob blob-1" style="opacity:0.08;width:600px;height:600px;top:-100px;right:-100px"></div>
+    <div class="blob blob-2" style="opacity:0.06;width:500px;height:500px;bottom:-100px;left:-100px"></div>
+  </div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-10">
+
+    <!-- Header -->
+    <div class="mb-10 reveal">
+      <div class="section-eyebrow">Infrastructure Genomics</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl text-white mb-3">
+        Road <span class="gradient-text">DNA Profiles</span>
+      </h1>
+      <p class="text-white/40 text-base max-w-2xl">
+        Every road has a health record — hazard history, contractor track record, weather vulnerability, traffic stress index, and remaining lifespan. Like a genome for infrastructure.
+      </p>
+    </div>
+
+    <!-- Search & Filter bar -->
+    <div class="glass-card p-4 mb-8 flex flex-wrap gap-3 items-center reveal">
+      <div class="flex-1 min-w-48 relative">
+        <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-white/30 text-sm"></i>
+        <input id="dna-search" type="text" placeholder="Search road name, city or district..."
+               class="w-full bg-transparent border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-[#00D4FF]/40"/>
+      </div>
+      <select id="dna-city-filter"
+              class="bg-[#0D0E1A] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white/70 focus:outline-none focus:border-[#00D4FF]/40 cursor-pointer">
+        <option value="">All Cities</option>
+        <option>Chennai</option><option>Mumbai</option><option>Delhi</option>
+        <option>Bangalore</option><option>Hyderabad</option>
+      </select>
+      <select id="dna-risk-filter"
+              class="bg-[#0D0E1A] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white/70 focus:outline-none focus:border-[#00D4FF]/40 cursor-pointer">
+        <option value="">All Risk Levels</option>
+        <option value="critical">Critical</option>
+        <option value="high">High Risk</option>
+        <option value="moderate">Moderate</option>
+        <option value="healthy">Healthy</option>
+      </select>
+      <div class="text-white/30 text-xs">
+        <span id="dna-count">—</span> road profiles
+      </div>
+    </div>
+
+    <!-- DNA Grid -->
+    <div id="dna-grid" class="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
+      <!-- Loading -->
+      <div class="col-span-3 text-center py-16">
+        <div class="spinner mx-auto mb-4" style="width:32px;height:32px;border-width:3px"></div>
+        <p class="text-white/30 text-sm">Sequencing road DNA profiles...</p>
+      </div>
+    </div>
+
+    <!-- Detail Panel (slide-in) -->
+    <div id="dna-detail-overlay" class="hidden fixed inset-0 z-[600]" style="background:rgba(0,0,0,0.7);backdrop-filter:blur(4px)"
+         onclick="closeDnaDetail()">
+    </div>
+    <div id="dna-detail-panel"
+         class="hidden fixed top-0 right-0 h-full w-full max-w-lg z-[700] overflow-y-auto"
+         style="background:#0D0E1A;border-left:1px solid rgba(255,255,255,0.08)">
+      <div class="p-6" id="dna-detail-content">
+        <!-- filled by JS -->
+      </div>
+    </div>
+
+  </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allProfiles = [];
+
+function riskLevel(rqi, openReports) {
+  if (rqi < 45 || openReports > 8)  return { label: 'Critical',  color: '#EF4444', bg: 'rgba(239,68,68,0.1)' };
+  if (rqi < 60 || openReports > 5)  return { label: 'High Risk', color: '#F97316', bg: 'rgba(249,115,22,0.1)' };
+  if (rqi < 75 || openReports > 2)  return { label: 'Moderate',  color: '#F59E0B', bg: 'rgba(245,158,11,0.1)' };
+  return { label: 'Healthy', color: '#10B981', bg: 'rgba(16,185,129,0.1)' };
+}
+
+const TYPE_COLORS = { NH:'#00D4FF', SH:'#A78BFA', MDR:'#F59E0B', Urban:'#10B981', Village:'#F97316' };
+
+function buildDnaCard(d) {
+  const openReports  = (d.total_reports || 0) - (d.resolved_reports || 0);
+  const resRate      = d.total_reports ? Math.round(d.resolved_reports / d.total_reports * 100) : 0;
+  const rqi          = Math.round(d.road_quality_index || 70);
+  const risk         = riskLevel(rqi, openReports);
+  const budgetUtil   = Math.min(100, d.budget_util || 50);
+  const vuln         = Math.min(100, 100 - rqi + (d.road_type === 'Village' ? 15 : 5));
+  const lifeEst      = rqi > 70 ? '8-12 yrs' : rqi > 50 ? '4-7 yrs' : '< 3 yrs';
+  const typeColor    = TYPE_COLORS[d.road_type] || '#6B7280';
+  const safeRoadId   = (d.road_id || '').replace(/'/g, '');
+
+  return `
+    <div class="dna-card reveal cursor-pointer" onclick="openDnaDetailRoad('${safeRoadId}', ${JSON.stringify(d).replace(/'/g,"&apos;")})">
+      <div class="flex items-start justify-between mb-3">
+        <div class="flex-1 min-w-0 pr-2">
+          <div class="flex items-center gap-2 mb-1">
+            <span style="font-size:9px;font-weight:700;padding:1px 6px;border-radius:5px;
+                         background:${typeColor}15;color:${typeColor};border:1px solid ${typeColor}25">${d.road_type || '—'}</span>
+            <span style="color:rgba(255,255,255,0.2);font-size:9px;font-family:monospace">${d.road_id || ''}</span>
+          </div>
+          <div class="text-white font-semibold text-sm leading-tight">${d.name}</div>
+          <div class="text-white/35 text-xs mt-0.5">${d.city}${d.district ? ' · ' + d.district : ''}</div>
+        </div>
+        <div class="health-ring" style="background:${risk.bg};border:2px solid ${risk.color}30">
+          <div style="text-align:center">
+            <div style="color:${risk.color};font-weight:700;font-family:'Space Grotesk';font-size:18px;line-height:1">${rqi}</div>
+            <div style="color:${risk.color};font-size:8px;font-weight:600">RQI</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Risk badge + length -->
+      <div class="flex items-center gap-2 mb-3">
+        <span class="dna-badge" style="color:${risk.color};border-color:${risk.color}30;background:${risk.bg}">
+          <i class="fa-solid fa-dna" style="font-size:9px"></i> ${risk.label}
+        </span>
+        ${d.length_km ? `<span style="font-size:10px;color:rgba(255,255,255,0.3)"><i class="fa-solid fa-ruler mr-1"></i>${Math.round(d.length_km)} km</span>` : ''}
+      </div>
+
+      <!-- DNA Attributes -->
+      <div class="space-y-2.5 mb-3">
+        ${[
+          ['Road Quality', rqi, '#00D4FF'],
+          ['Budget Utilisation', budgetUtil, budgetUtil > 90 ? '#EF4444' : '#10B981'],
+          ['Weather Vulnerability', vuln, '#3B82F6'],
+          ['Contractor Reliability', Math.min(100, Math.max(20, 100 - (d.avg_resolution_days||14) * 2)), '#a78bfa'],
+        ].map(([label, val, color]) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+              <span style="color:rgba(255,255,255,0.45)">${label}</span>
+              <span style="color:${color};font-weight:600">${val}%</span>
+            </div>
+            <div class="attr-bar"><div class="attr-fill" style="width:${val}%;background:${color}"></div></div>
+          </div>
+        `).join('')}
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between pt-3" style="border-top:1px solid rgba(255,255,255,0.06)">
+        <div class="text-xs text-white/30 truncate max-w-[55%]">
+          <i class="fa-solid fa-user-tie text-white/20 mr-1"></i>${d.contractor || '—'}
+        </div>
+        <div class="text-xs" style="color:rgba(255,255,255,0.25)">
+          ${d.next_inspection ? `<i class="fa-solid fa-calendar mr-1"></i>${d.next_inspection}` : 'Life est: ' + lifeEst}
+        </div>
+        <div class="text-xs text-[#00D4FF]/60 flex-shrink-0 ml-2">DNA →</div>
+      </div>
+    </div>
+  `;
+}
+
+function openDnaDetailRoad(roadId, d) {
+  const rqi  = Math.round(d.road_quality_index || 70);
+  const openReports = (d.total_reports || 0) - (d.resolved_reports || 0);
+  const resRate = d.total_reports ? Math.round(d.resolved_reports / d.total_reports * 100) : 0;
+  const budgetUtil = Math.min(100, d.budget_util || 50);
+  const vuln = Math.min(100, 100 - rqi + (d.road_type === 'Village' ? 15 : 5));
+  const lifeEst = rqi > 70 ? '8-12 yrs' : rqi > 50 ? '4-7 yrs' : '< 3 yrs';
+  const riskLabel = riskLevel(rqi, openReports).label;
+  const typeColor = TYPE_COLORS[d.road_type] || '#6B7280';
+
+  const risk = riskLevel(rqi, openReports);
+  const content = document.getElementById('dna-detail-content');
+  content.innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:6px;
+                       background:${typeColor}15;color:${typeColor};border:1px solid ${typeColor}25">${d.road_type}</span>
+          <span style="color:rgba(255,255,255,0.2);font-size:9px;font-family:monospace">${d.road_id}</span>
+        </div>
+        <h2 class="font-display font-bold text-xl text-white">${d.name}</h2>
+        <div class="text-white/40 text-sm">${d.city}${d.district ? ' · ' + d.district : ''}</div>
+      </div>
+      <button onclick="closeDnaDetail()" class="text-white/30 hover:text-white text-xl transition ml-4">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="glass-card p-5 mb-5 text-center">
+      <div style="font-size:52px;font-weight:700;font-family:'Space Grotesk';color:${risk.color};line-height:1">${rqi}</div>
+      <div style="color:${risk.color};font-size:12px;font-weight:600;margin-top:4px">Road Quality Index · ${riskLabel}</div>
+      <div class="attr-bar" style="margin-top:12px"><div class="attr-fill" style="width:${rqi}%;background:${risk.color}"></div></div>
+    </div>
+
+    <div class="glass-card p-5 mb-5">
+      <h4 class="text-white font-semibold text-sm mb-4"><i class="fa-solid fa-dna text-[#00D4FF] mr-2"></i>DNA Sequence</h4>
+      <div class="space-y-4">
+        ${[
+          ['Road Quality Index',    rqi,        '#00D4FF', 'Composite score from repairs, complaints, and maintenance history'],
+          ['Budget Utilisation',    budgetUtil, budgetUtil > 90 ? '#EF4444' : '#10B981', 'Sanctioned vs spent — over 90% may indicate cost overrun'],
+          ['Weather Vulnerability', vuln,       '#3B82F6', 'Susceptibility to monsoon, waterlogging, and surface erosion'],
+          ['Contractor Reliability', Math.min(100, Math.max(20, 100 - (d.avg_resolution_days||14) * 2)), '#a78bfa', 'Based on maintenance cycle time vs expected SLA'],
+          ['Resolution Rate',       resRate,    '#10B981', 'Percentage of reported hazards successfully repaired'],
+        ].map(([label, val, color, desc]) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+              <span style="color:rgba(255,255,255,0.6);font-size:12px;font-weight:500">${label}</span>
+              <span style="color:${color};font-weight:700;font-size:12px">${val}%</span>
+            </div>
+            <div class="attr-bar"><div class="attr-fill" style="width:${val}%;background:${color}"></div></div>
+            <div style="color:rgba(255,255,255,0.25);font-size:10px;margin-top:3px">${desc}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      ${[
+        ['Authority', d.authority || '—',      '#00D4FF', 'fa-building-columns'],
+        ['Contractor', d.contractor || '—',    '#F59E0B', 'fa-user-tie'],
+        ['Last Relaying', d.last_relaying || '—', '#a78bfa', 'fa-road'],
+        ['Next Inspection', d.next_inspection || lifeEst, '#10B981', 'fa-calendar-check'],
+      ].map(([label, val, color, icon]) => `
+        <div class="glass-card p-3">
+          <i class="fa-solid ${icon} mb-1.5" style="color:${color};font-size:14px"></i>
+          <div style="color:${color};font-weight:600;font-size:13px">${val}</div>
+          <div style="color:rgba(255,255,255,0.3);font-size:10px;margin-top:1px">${label}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="glass-card p-5 mb-4" style="border-color:rgba(0,212,255,0.15)">
+      <h4 class="text-white font-semibold text-sm mb-3"><i class="fa-solid fa-prescription text-[#00D4FF] mr-2"></i>AI Prescription</h4>
+      <div class="space-y-2 text-xs text-white/50 leading-relaxed">
+        ${rqi < 50 ? '<div class="flex gap-2"><i class="fa-solid fa-circle-exclamation text-red-400 mt-0.5 flex-shrink-0"></i><span>Immediate repair required. High-severity risk.</span></div>' : ''}
+        ${vuln > 60 ? '<div class="flex gap-2"><i class="fa-solid fa-cloud-showers-heavy text-blue-400 mt-0.5 flex-shrink-0"></i><span>High monsoon vulnerability — Porous Asphalt recommended.</span></div>' : ''}
+        ${budgetUtil > 90 ? '<div class="flex gap-2"><i class="fa-solid fa-indian-rupee-sign text-red-400 mt-0.5 flex-shrink-0"></i><span>Budget utilisation >90% — audit for cost overrun.</span></div>' : ''}
+        <div class="flex gap-2"><i class="fa-solid fa-leaf text-green-400 mt-0.5 flex-shrink-0"></i><span>Est. CO₂ saving if repaired: ${Math.round((100-rqi) * 8)} kg/year.</span></div>
+      </div>
+    </div>
+    <a href="/road/${d.road_id}" class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-white"
+       style="background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(124,58,237,0.12));border:1px solid rgba(0,212,255,0.25)">
+      <i class="fa-solid fa-arrow-right"></i>View Full Road Profile
+    </a>`;
+
+  document.getElementById('dna-detail-overlay').classList.remove('hidden');
+  document.getElementById('dna-detail-panel').classList.remove('hidden');
+}
+
+function openDnaDetail(id, name, city, rqi, openReports, resRate, stress, vuln, lifeEst, riskLabel, avgDays) {
+  const risk = { Critical:'#EF4444', 'High Risk':'#F97316', Moderate:'#F59E0B', Healthy:'#10B981' }[riskLabel] || '#F59E0B';
+  const content = document.getElementById('dna-detail-content');
+  content.innerHTML = `
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <div class="text-white/30 text-xs mb-1 font-semibold tracking-wider">ROAD DNA PROFILE</div>
+        <h2 class="font-display font-bold text-2xl text-white">${name}</h2>
+        <div class="text-white/40 text-sm">${city}</div>
+      </div>
+      <button onclick="closeDnaDetail()" class="text-white/30 hover:text-white text-xl transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <!-- Health Score -->
+    <div class="glass-card p-5 mb-5 text-center">
+      <div style="font-size:56px;font-weight:700;font-family:'Space Grotesk';color:${risk};line-height:1">${rqi}</div>
+      <div style="color:${risk};font-size:12px;font-weight:600;margin-top:4px">Road Quality Index · ${riskLabel}</div>
+      <div class="attr-bar" style="margin-top:12px"><div class="attr-fill" style="width:${rqi}%;background:${risk}"></div></div>
+    </div>
+
+    <!-- DNA Sequence -->
+    <div class="glass-card p-5 mb-5">
+      <h4 class="text-white font-semibold text-sm mb-4"><i class="fa-solid fa-dna text-[#00D4FF] mr-2"></i>DNA Sequence</h4>
+      <div class="space-y-4">
+        ${[
+          ['Hazard Density', stress, '#EF4444', 'Current open issues relative to district size'],
+          ['Resolution Rate', resRate, '#10B981', 'Percentage of reported hazards successfully repaired'],
+          ['Weather Vulnerability', vuln, '#3B82F6', 'Susceptibility to monsoon and waterlogging damage'],
+          ['Traffic Stress Index', Math.min(100, stress + 10), '#F59E0B', 'Load from daily vehicle volume on surface integrity'],
+          ['Contractor Reliability', Math.min(100, Math.max(20, 100 - (avgDays * 2))), '#a78bfa', 'Based on average repair timeline vs SLA target'],
+        ].map(([label, val, color, desc]) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+              <span style="color:rgba(255,255,255,0.6);font-size:12px;font-weight:500">${label}</span>
+              <span style="color:${color};font-weight:700;font-size:12px">${val}%</span>
+            </div>
+            <div class="attr-bar"><div class="attr-fill" style="width:${val}%;background:${color}"></div></div>
+            <div style="color:rgba(255,255,255,0.25);font-size:10px;margin-top:3px">${desc}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- Vital Stats -->
+    <div class="grid grid-cols-2 gap-3 mb-5">
+      ${[
+        ['Open Hazards', openReports, '#EF4444', 'fa-triangle-exclamation'],
+        ['Est. Lifespan', lifeEst, '#10B981', 'fa-hourglass-half'],
+        ['Avg Repair Time', avgDays + ' days', '#F59E0B', 'fa-clock'],
+        ['Resolution Rate', resRate + '%', '#a78bfa', 'fa-circle-check'],
+      ].map(([label, val, color, icon]) => `
+        <div class="glass-card p-4 text-center">
+          <i class="fa-solid ${icon} mb-2" style="color:${color};font-size:18px"></i>
+          <div style="color:${color};font-weight:700;font-size:18px;font-family:'Space Grotesk'">${val}</div>
+          <div style="color:rgba(255,255,255,0.3);font-size:10px;margin-top:2px">${label}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <!-- Prescription -->
+    <div class="glass-card p-5" style="border-color:rgba(0,212,255,0.15)">
+      <h4 class="text-white font-semibold text-sm mb-3"><i class="fa-solid fa-prescription text-[#00D4FF] mr-2"></i>AI Prescription</h4>
+      <div class="space-y-2 text-xs text-white/50 leading-relaxed">
+        ${rqi < 50 ? '<div class="flex gap-2"><i class="fa-solid fa-circle-exclamation text-red-400 mt-0.5 flex-shrink-0"></i><span>Immediate repair required. High-severity hazards present. Risk of accidents significant.</span></div>' : ''}
+        ${vuln > 60 ? '<div class="flex gap-2"><i class="fa-solid fa-cloud-showers-heavy text-blue-400 mt-0.5 flex-shrink-0"></i><span>High monsoon vulnerability. Recommend Porous Asphalt installation before June.</span></div>' : ''}
+        ${resRate < 40 ? '<div class="flex gap-2"><i class="fa-solid fa-gavel text-orange-400 mt-0.5 flex-shrink-0"></i><span>Resolution rate critically low. Escalate to district commissioner. SLA breach likely.</span></div>' : ''}
+        <div class="flex gap-2"><i class="fa-solid fa-leaf text-green-400 mt-0.5 flex-shrink-0"></i><span>Estimated CO₂ reduction if fully repaired: ${Math.round(openReports * 12)} kg/year from fuel efficiency gains.</span></div>
+        <div class="flex gap-2"><i class="fa-solid fa-indian-rupee-sign text-yellow-400 mt-0.5 flex-shrink-0"></i><span>Vehicle suspension cost avoidance potential: ₹${(openReports * 2400).toLocaleString('en-IN')}/month for district.</span></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('dna-detail-overlay').classList.remove('hidden');
+  document.getElementById('dna-detail-panel').classList.remove('hidden');
+}
+
+function closeDnaDetail() {
+  document.getElementById('dna-detail-overlay').classList.add('hidden');
+  document.getElementById('dna-detail-panel').classList.add('hidden');
+}
+
+function renderGrid(profiles) {
+  const grid = document.getElementById('dna-grid');
+  document.getElementById('dna-count').textContent = profiles.length;
+  if (!profiles.length) {
+    grid.innerHTML = '<div class="col-span-3 text-center py-16 text-white/30 text-sm">No profiles match your filters.</div>';
+    return;
+  }
+  grid.innerHTML = profiles.map(buildDnaCard).join('');
+}
+
+function applyFilters() {
+  const search = document.getElementById('dna-search').value.toLowerCase();
+  const city   = document.getElementById('dna-city-filter').value;
+  const risk   = document.getElementById('dna-risk-filter').value;
+
+  let filtered = allProfiles;
+  if (search) filtered = filtered.filter(d =>
+    (d.name||'').toLowerCase().includes(search) ||
+    (d.city||'').toLowerCase().includes(search) ||
+    (d.road_id||'').toLowerCase().includes(search) ||
+    (d.contractor||'').toLowerCase().includes(search)
+  );
+  if (city)   filtered = filtered.filter(d => d.city === city);
+  if (risk) {
+    filtered = filtered.filter(d => {
+      const r = riskLevel(d.road_quality_index || 70, (d.total_reports||0) - (d.resolved_reports||0));
+      return r.label.toLowerCase().replace(' ', '') === risk.replace(' ', '');
+    });
+  }
+  renderGrid(filtered);
+}
+
+document.getElementById('dna-search').addEventListener('input', applyFilters);
+document.getElementById('dna-city-filter').addEventListener('change', applyFilters);
+document.getElementById('dna-risk-filter').addEventListener('change', applyFilters);
+
+// Load real road data from /api/roads
+fetch('/api/roads').then(r => r.json()).then(roads => {
+  // Convert road records into DNA profile format
+  allProfiles = roads.map(road => {
+    const budgetUtil = road.budget_sanctioned > 0
+      ? Math.round(road.budget_spent / road.budget_sanctioned * 100)
+      : 50;
+    // Synthetic open hazard count proxy from RQI
+    const openProxy = Math.round(Math.max(0, (100 - (road.rqi || 65)) / 8));
+    return {
+      id:               road.id,
+      road_id:          road.id,
+      name:             road.road_name,
+      city:             road.city,
+      state:            road.state,
+      district:         road.district,
+      road_type:        road.road_type,
+      road_quality_index: road.rqi || 65,
+      total_reports:    openProxy + 2,
+      resolved_reports: 2,
+      avg_resolution_days: road.maintenance_cycle_months
+        ? Math.round(road.maintenance_cycle_months * 2)
+        : 14,
+      budget_util:      budgetUtil,
+      contractor:       road.contractor_name,
+      authority:        road.authority,
+      last_relaying:    road.last_relaying,
+      next_inspection:  road.next_inspection_date,
+      length_km:        road.length_km,
+    };
+  });
+  renderGrid(allProfiles);
+}).catch(() => {
+  document.getElementById('dna-grid').innerHTML =
+    '<div class="col-span-3 text-center py-16 text-white/30 text-sm">Could not load road profiles.</div>';
+});
+</script>
+{% endblock %}

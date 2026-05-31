@@ -1,0 +1,700 @@
+{% extends "base.html" %}
+{% block title %}Live Simulation — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+/* ── Simulation-specific styles ─────────────────────────────────────────────── */
+@keyframes scanRing    { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(3);opacity:0} }
+@keyframes slideInLeft { from{opacity:0;transform:translateX(-24px)} to{opacity:1;transform:translateX(0)} }
+@keyframes slideInRight{ from{opacity:0;transform:translateX(24px)}  to{opacity:1;transform:translateX(0)} }
+@keyframes popIn       { from{opacity:0;transform:scale(0.7)}        to{opacity:1;transform:scale(1)} }
+@keyframes blinkEmerg  { 0%,100%{background:rgba(239,68,68,0.08)} 50%{background:rgba(239,68,68,0.22)} }
+@keyframes ledgerSlide { from{opacity:0;transform:translateY(-12px)} to{opacity:1;transform:translateY(0)} }
+@keyframes rqiPulse    { 0%,100%{box-shadow:0 0 0 0 rgba(0,212,255,0.4)} 50%{box-shadow:0 0 0 14px rgba(0,212,255,0)} }
+@keyframes holoScan    { 0%{top:0%} 100%{top:100%} }
+@keyframes neuralPulse { 0%,100%{opacity:0.3} 50%{opacity:1} }
+@keyframes waveform    { 0%,100%{transform:scaleY(0.3)} 50%{transform:scaleY(1)} }
+
+#sim-map { height: 100%; width: 100%; }
+.sim-log-entry { animation: slideInLeft 0.35s ease; }
+.sim-event-badge { display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-size:10px;font-weight:700;border:1px solid; }
+.step-track { display:flex;gap:0;overflow-x:auto;scrollbar-width:none; }
+.step-track::-webkit-scrollbar{display:none}
+.step-node { min-width:90px;display:flex;flex-direction:column;align-items:center;position:relative;padding:0 4px; }
+.step-node::before { content:'';position:absolute;left:0;right:0;top:10px;height:1px;background:rgba(255,255,255,0.06); }
+.step-node:first-child::before { left:50%; }
+.step-node:last-child::before  { right:50%; }
+.step-circle { width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;z-index:1;transition:all 0.4s; }
+.step-label  { font-size:9px;text-align:center;margin-top:5px;color:rgba(255,255,255,0.3);max-width:80px;line-height:1.3; }
+.scan-ring   { position:absolute;border-radius:50%;border:2px solid;animation:scanRing 1.4s ease-out forwards; }
+
+/* Holographic overlay */
+.holo-panel { background:rgba(0,212,255,0.03);border:1px solid rgba(0,212,255,0.15);position:relative;overflow:hidden; }
+.holo-scan-line { position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,0.6),transparent);animation:holoScan 3s linear infinite; }
+
+/* Monsoon mode overlay */
+#monsoon-overlay { display:none;position:fixed;inset:0;pointer-events:none;z-index:5;background:linear-gradient(180deg,rgba(23,37,84,0.4),rgba(37,99,235,0.1));backdrop-filter:hue-rotate(180deg) saturate(1.5); }
+#monsoon-overlay.active { display:block; }
+
+/* Waveform bars */
+.waveform { display:flex;align-items:center;gap:2px;height:20px; }
+.waveform span { display:inline-block;width:3px;border-radius:2px;background:#00D4FF; }
+</style>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block content %}
+
+<!-- Monsoon Overlay -->
+<div id="monsoon-overlay"></div>
+
+<div class="relative" style="padding-top:100px;min-height:100vh;background:#04050C">
+  <div class="fixed inset-0" style="z-index:0"><div class="grid-overlay" style="opacity:0.18"></div></div>
+
+  <div class="relative" style="z-index:1">
+
+    <!-- ── TOP CONTROL BAR ───────────────────────────────────────────────── -->
+    <div style="background:rgba(4,5,12,0.95);border-bottom:1px solid rgba(255,255,255,0.06);padding:12px 24px">
+      <div class="flex flex-wrap items-center gap-4 max-w-screen-2xl mx-auto">
+
+        <div class="flex items-center gap-2">
+          <div id="sim-status-dot" class="w-2.5 h-2.5 rounded-full bg-gray-500"></div>
+          <span class="font-display font-bold text-white text-sm">LIVE INCIDENT SIMULATION</span>
+          <span id="sim-mode-badge" class="text-[9px] font-bold px-2 py-0.5 rounded border" style="background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.3);border-color:rgba(255,255,255,0.08)">STANDBY</span>
+        </div>
+
+        <div class="flex items-center gap-2 ml-0 sm:ml-auto flex-wrap">
+          <button id="btn-start" onclick="startSimulation()"
+                  class="btn-primary text-xs px-4 py-2 flex items-center gap-2">
+            <i class="fa-solid fa-play"></i> Start Simulation
+          </button>
+          <button id="btn-monsoon" onclick="triggerMonsoon()"
+                  class="btn-glass text-xs px-4 py-2 flex items-center gap-2" disabled>
+            <i class="fa-solid fa-cloud-showers-heavy text-blue-400"></i> Monsoon Crisis
+          </button>
+          <button id="btn-reset" onclick="resetSimulation()"
+                  class="text-xs px-4 py-2 rounded-xl border border-white/10 text-white/40 hover:text-white hover:border-white/30 transition" disabled>
+            <i class="fa-solid fa-rotate-left"></i> Reset
+          </button>
+          <div class="flex items-center gap-2 text-xs text-white/30">
+            <i class="fa-solid fa-clock"></i>
+            <span id="sim-elapsed">00:00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── INCIDENT PROGRESS TRACK ───────────────────────────────────────── -->
+    <div style="background:rgba(4,5,12,0.8);border-bottom:1px solid rgba(255,255,255,0.04);padding:14px 24px">
+      <div class="max-w-screen-2xl mx-auto">
+        <div class="step-track" id="step-track">
+          {% for i, label in [
+            (1,'Pothole Hit'),(2,'Sensor Spike'),(3,'AI Scan'),(4,'AI Confirms'),
+            (5,'Reported'),(6,'Blockchain #1'),(7,'Map Live'),(8,'Verifying'),
+            (9,'Verified'),(10,'Authority'),(11,'Priority Queue'),(12,'Contractor'),
+            (13,'Repair'),(14,'Blockchain #2'),(15,'RQI Rise'),(16,'CO₂ Saved'),
+          ] %}
+          <div class="step-node" id="step-node-{{ i }}">
+            <div class="step-circle" id="step-circle-{{ i }}"
+                 style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.2)">
+              {{ i }}
+            </div>
+            <div class="step-label">{{ label }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ── MAIN SIMULATION GRID ──────────────────────────────────────────── -->
+    <div class="max-w-screen-2xl mx-auto px-4 py-4">
+      <div class="grid xl:grid-cols-4 gap-4" style="height:calc(100vh - 260px);min-height:560px">
+
+        <!-- LEFT: Incident Feed + Blockchain Ledger -->
+        <div class="flex flex-col gap-4">
+
+          <!-- Incident Feed -->
+          <div class="glass-card flex-1 overflow-hidden flex flex-col">
+            <div class="p-4 border-b border-white/5 flex items-center justify-between">
+              <div class="text-xs font-semibold text-white/40 uppercase tracking-wider">
+                <i class="fa-solid fa-bolt text-yellow-400 mr-1.5"></i>Live Incident Feed
+              </div>
+              <div class="waveform" id="feed-wave">
+                <span style="height:4px;animation:waveform 0.8s ease-in-out infinite 0.0s"></span>
+                <span style="height:8px;animation:waveform 0.8s ease-in-out infinite 0.1s"></span>
+                <span style="height:14px;animation:waveform 0.8s ease-in-out infinite 0.2s"></span>
+                <span style="height:8px;animation:waveform 0.8s ease-in-out infinite 0.3s"></span>
+                <span style="height:4px;animation:waveform 0.8s ease-in-out infinite 0.4s"></span>
+              </div>
+            </div>
+            <div id="incident-feed" class="flex-1 overflow-y-auto p-3 space-y-2">
+              <div class="text-white/20 text-xs text-center py-8">
+                <i class="fa-solid fa-play-circle text-2xl block mb-2 opacity-30"></i>
+                Press Start Simulation to begin
+              </div>
+            </div>
+          </div>
+
+          <!-- Blockchain Ledger -->
+          <div class="glass-card overflow-hidden" style="flex:0 0 auto">
+            <div class="p-3 border-b border-white/5">
+              <div class="text-xs font-semibold text-white/40 uppercase tracking-wider">
+                <i class="fa-solid fa-link text-purple-400 mr-1.5"></i>Blockchain Ledger
+              </div>
+            </div>
+            <div id="blockchain-feed" class="p-3 space-y-1.5 max-h-36 overflow-y-auto">
+              <div class="text-white/20 text-xs text-center py-3">Awaiting events...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CENTER: Holographic City Map -->
+        <div class="xl:col-span-2 glass-card holo-panel overflow-hidden flex flex-col">
+          <div class="holo-scan-line" id="holo-line"></div>
+          <div class="p-3 border-b border-white/5 flex items-center justify-between flex-shrink-0">
+            <div class="text-xs font-semibold" style="color:rgba(0,212,255,0.7)">
+              <i class="fa-solid fa-map-location-dot mr-1.5"></i>
+              Geospatial Intelligence Hub — LIVE
+            </div>
+            <div id="map-incident-counter" class="text-xs text-white/30">0 incidents active</div>
+          </div>
+          <div id="sim-map" class="flex-1"></div>
+
+          <!-- AI Scan Overlay (absolute, hidden by default) -->
+          <div id="ai-scan-overlay" class="hidden absolute inset-0 pointer-events-none" style="z-index:800">
+            <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,212,255,0.04) 2px,rgba(0,212,255,0.04) 4px)"></div>
+            <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center">
+              <div style="color:#00D4FF;font-size:11px;font-weight:700;letter-spacing:.12em;animation:neuralPulse 0.8s ease-in-out infinite">HYBRID VISION AI SCANNING...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: KPI Panel + AI Confidence + RQI -->
+        <div class="flex flex-col gap-4">
+
+          <!-- Infrastructure Health Pulse -->
+          <div class="glass-card p-4 text-center relative overflow-hidden" style="border-color:rgba(0,212,255,0.15)">
+            <div class="holo-scan-line" style="animation-duration:4s"></div>
+            <div class="text-[10px] font-bold tracking-widest text-white/30 mb-2">INDIA ROAD HEALTH</div>
+            <div id="health-pulse-val"
+                 class="font-display font-extrabold text-5xl"
+                 style="color:#00D4FF;animation:rqiPulse 2s ease-in-out infinite;line-height:1">
+              —
+            </div>
+            <div class="text-white/20 text-xs mt-1">composite RQI · live</div>
+            <div class="mt-3 flex items-end justify-center gap-1 h-8" id="pulse-bars">
+              <!-- Filled by JS -->
+            </div>
+          </div>
+
+          <!-- AI Analysis Panel -->
+          <div class="glass-card p-4 flex-1 overflow-hidden flex flex-col">
+            <div class="text-xs font-semibold text-white/40 uppercase tracking-wider mb-3">
+              <i class="fa-solid fa-brain text-purple-400 mr-1.5"></i>AI Analysis — Live
+            </div>
+            <div id="ai-panel" class="flex-1 overflow-y-auto space-y-3 text-xs text-white/40">
+              <div class="text-center py-6">Idle</div>
+            </div>
+          </div>
+
+          <!-- Sim KPIs -->
+          <div class="grid grid-cols-2 gap-2">
+            {% for id, label, color in [
+              ('sim-reports','Reports','#00D4FF'),
+              ('sim-verified','Verified','#10B981'),
+              ('sim-emergency','Emergency','#EF4444'),
+              ('sim-rqi','RQI Delta','+0'),
+            ] %}
+            <div class="glass-card p-3 text-center">
+              <div class="font-display font-bold text-2xl" style="color:{{ color }}" id="{{ id }}">0</div>
+              <div class="text-[10px] text-white/30 mt-0.5">{{ label }}</div>
+            </div>
+            {% endfor %}
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════════════
+   RoadWatch AI — Live Incident Simulation Engine
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+// ── Sound Design Engine ───────────────────────────────────────────────────────
+const SFX = (function() {
+  let ctx = null;
+  function getCtx() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    return ctx;
+  }
+  function tone(freq, type, vol, dur, ramp) {
+    try {
+      const c = getCtx();
+      const osc  = c.createOscillator();
+      const gain = c.createGain();
+      osc.connect(gain); gain.connect(c.destination);
+      osc.type      = type || 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(vol || 0.1, c.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + (dur || 0.3));
+      osc.start(); osc.stop(c.currentTime + (dur || 0.3));
+    } catch(e) {}
+  }
+  return {
+    alert()       { tone(880, 'square', 0.08, 0.15); setTimeout(() => tone(660, 'square', 0.07, 0.12), 160); },
+    verify()      { tone(523, 'sine', 0.07, 0.2); setTimeout(() => tone(659, 'sine', 0.07, 0.25), 220); },
+    blockchain()  { tone(1047, 'sine', 0.06, 0.12); setTimeout(() => tone(1318, 'sine', 0.05, 0.1), 130); },
+    emergency()   { [200,0,200,0,200].forEach((v,i) => setTimeout(() => tone(440 + v,'square',0.12,0.18), i*220)); },
+    rqiRise()     { tone(392,'triangle',0.07,0.4); setTimeout(() => tone(523,'triangle',0.07,0.4), 200); },
+    aiScan()      { [300,400,500,600,500,400,300].forEach((f,i) => setTimeout(() => tone(f,'sawtooth',0.04,0.12), i*80)); },
+    monsoon()     { for(let i=0;i<8;i++) setTimeout(() => tone(100+Math.random()*80,'sawtooth',0.06,0.2), i*180); },
+  };
+})();
+
+// ── Map init ─────────────────────────────────────────────────────────────────
+const simMap = L.map('sim-map', { center:[13.0827,80.2707], zoom:12, zoomControl:false, preferCanvas:true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution:'© CARTO', maxZoom:19, subdomains:'abcd'
+}).addTo(simMap);
+L.control.zoom({ position:'bottomright' }).addTo(simMap);
+
+// Simulation state
+let simRunning   = false;
+let simStep      = 0;
+let simTimers    = [];
+let simElapsed   = 0;
+let simClockInt  = null;
+let blockchainCount = 0;
+let rqiBase      = 72;
+let simReports   = 0, simVerified = 0, simEmergency = 0;
+let monsoonActive = false;
+
+// Scenario data
+const CITIES = [
+  { name:'Chennai',    center:[13.0827, 80.2707] },
+  { name:'Mumbai',     center:[19.0760, 72.8777] },
+  { name:'Delhi',      center:[28.6139, 77.2090] },
+  { name:'Bangalore',  center:[12.9716, 77.5946] },
+  { name:'Hyderabad',  center:[17.3850, 78.4867] },
+];
+
+const HAZARD_TYPES = [
+  { type:'pothole',        emoji:'🕳️', color:'#EF4444' },
+  { type:'crack',          emoji:'🔍', color:'#F59E0B' },
+  { type:'waterlogging',   emoji:'💧', color:'#3B82F6' },
+  { type:'speed_breaker',  emoji:'🚧', color:'#F97316' },
+  { type:'missing_signage',emoji:'🚫', color:'#8B5CF6' },
+];
+
+// Active sim markers
+let simMarkers = [];
+let currentCity = CITIES[0];
+let incidentMarker = null;
+
+// ── Utility helpers ───────────────────────────────────────────────────────────
+function simLog(html, delay = 0) {
+  setTimeout(() => {
+    const feed = document.getElementById('incident-feed');
+    const entry = document.createElement('div');
+    entry.className = 'sim-log-entry text-xs text-white/60 flex items-start gap-2 p-2 rounded-lg';
+    entry.style.background = 'rgba(255,255,255,0.025)';
+    entry.innerHTML = html;
+    // Remove placeholder
+    const placeholder = feed.querySelector('.text-center');
+    if (placeholder) placeholder.remove();
+    feed.prepend(entry);
+    // Keep max 30
+    while (feed.children.length > 30) feed.lastChild.remove();
+  }, delay);
+}
+
+function updateStep(n, state) {
+  const circle = document.getElementById(`step-circle-${n}`);
+  if (!circle) return;
+  if (state === 'active') {
+    circle.style.background = 'rgba(0,212,255,0.2)';
+    circle.style.borderColor = '#00D4FF';
+    circle.style.color = '#00D4FF';
+    circle.style.boxShadow = '0 0 10px rgba(0,212,255,0.4)';
+  } else if (state === 'done') {
+    circle.style.background = 'rgba(16,185,129,0.2)';
+    circle.style.borderColor = '#10B981';
+    circle.style.color = '#10B981';
+    circle.style.boxShadow = '0 0 8px rgba(16,185,129,0.3)';
+    circle.innerHTML = '✓';
+  } else if (state === 'emergency') {
+    circle.style.background = 'rgba(239,68,68,0.2)';
+    circle.style.borderColor = '#EF4444';
+    circle.style.color = '#EF4444';
+    circle.style.boxShadow = '0 0 12px rgba(239,68,68,0.5)';
+  }
+}
+
+function addBlockchainRecord(event, color) {
+  blockchainCount++;
+  const hash = Array.from({length:12}, () => '0123456789abcdef'[Math.floor(Math.random()*16)]).join('');
+  const feed = document.getElementById('blockchain-feed');
+  const placeholder = feed.querySelector('.text-center');
+  if (placeholder) placeholder.remove();
+  const el = document.createElement('div');
+  el.className = 'sim-log-entry';
+  el.style.cssText = 'animation:ledgerSlide 0.3s ease;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);display:flex;align-items:center;gap:6px';
+  el.innerHTML = `
+    <i class="fa-solid fa-cube" style="color:${color};font-size:9px;flex-shrink:0"></i>
+    <span style="color:${color};font-size:10px;font-weight:600;flex-shrink:0">#${blockchainCount}</span>
+    <span style="color:rgba(255,255,255,0.4);font-size:10px;flex:1">${event}</span>
+    <span style="color:rgba(255,255,255,0.2);font-family:monospace;font-size:9px">${hash}…</span>
+  `;
+  feed.prepend(el);
+  SFX.blockchain();
+}
+
+function setAiPanel(html) {
+  document.getElementById('ai-panel').innerHTML = html;
+}
+
+function updateHealthPulse(rqi) {
+  document.getElementById('health-pulse-val').textContent = rqi.toFixed(1) + '%';
+  // Pulse bars
+  const bars = document.getElementById('pulse-bars');
+  bars.innerHTML = Array.from({length:24}, (_, i) => {
+    const h = Math.round(8 + Math.sin(i * 0.7 + rqi / 10) * 12 + Math.random() * 6);
+    return `<div style="width:5px;height:${h}px;border-radius:2px;background:#00D4FF;opacity:${0.3 + h/28};transition:height 0.5s"></div>`;
+  }).join('');
+}
+
+function updateSimKPIs() {
+  document.getElementById('sim-reports').textContent   = simReports;
+  document.getElementById('sim-verified').textContent  = simVerified;
+  document.getElementById('sim-emergency').textContent = simEmergency;
+  document.getElementById('sim-rqi').textContent       = '+' + (rqiBase - 72).toFixed(1);
+  document.getElementById('map-incident-counter').textContent = simReports + ' incidents active';
+}
+
+function addScanRing(latLng, color) {
+  const el = document.createElement('div');
+  el.className = 'scan-ring';
+  el.style.cssText = `width:30px;height:30px;border-color:${color}`;
+  const icon = L.divIcon({ html: el.outerHTML, className: '', iconSize:[30,30], iconAnchor:[15,15] });
+  const m = L.marker(latLng, { icon, zIndexOffset: 1000 }).addTo(simMap);
+  setTimeout(() => simMap.removeLayer(m), 1500);
+}
+
+function placeIncident(city, hazard, severity = 'high') {
+  const lat = city.center[0] + (Math.random() - 0.5) * 0.04;
+  const lon = city.center[1] + (Math.random() - 0.5) * 0.04;
+  const color = hazard.color;
+  const sizeMap = { high:16, medium:12, low:9 };
+  const sz = sizeMap[severity] || 14;
+
+  const icon = L.divIcon({
+    html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${color};border:2px solid ${color};box-shadow:0 0 16px ${color};animation:popIn 0.4s ease"></div>`,
+    className: '', iconSize:[sz,sz], iconAnchor:[sz/2,sz/2],
+  });
+
+  const marker = L.marker([lat,lon], { icon })
+    .bindPopup(`<div style="color:#fff;font-size:12px;padding:4px">
+      <strong>${hazard.emoji} ${hazard.type.replace('_',' ').toUpperCase()}</strong><br>
+      <span style="color:rgba(255,255,255,0.5);font-size:10px">Severity: ${severity.toUpperCase()} · ${city.name}</span>
+    </div>`, { className:'rw-popup' })
+    .addTo(simMap);
+
+  addScanRing([lat, lon], color);
+  simMap.flyTo([lat, lon], 14, { animate: true, duration: 1.2 });
+  simMarkers.push(marker);
+  return marker;
+}
+
+// ── Main Simulation Sequence ──────────────────────────────────────────────────
+const SIM_SEQUENCE = [
+  // [delay_ms, step_n, fn]
+  [0,    1, () => {
+    currentCity = CITIES[Math.floor(Math.random() * CITIES.length)];
+    const hazard = HAZARD_TYPES[0]; // pothole for first sim
+    simLog(`<i class="fa-solid fa-car-burst text-red-400 flex-shrink-0 mt-0.5"></i><span><strong class="text-white">Vehicle impact detected</strong> — ${currentCity.name}. DeviceMotion spike: <strong style="color:#EF4444">8.7 g</strong>. Roughness score: <strong style="color:#EF4444">0.91</strong></span>`);
+    SFX.alert();
+    updateStep(1, 'done');
+  }],
+  [1200, 2, () => {
+    simLog(`<i class="fa-solid fa-wave-square text-blue-400 flex-shrink-0 mt-0.5"></i><span>Accelerometer anomaly logged. GPS locked: <strong style="color:#00D4FF">${currentCity.center[0].toFixed(4)}, ${currentCity.center[1].toFixed(4)}</strong>. 6 sensor readings aggregated.</span>`);
+    updateStep(2, 'done');
+  }],
+  [2500, 3, () => {
+    // Show AI scanning overlay
+    document.getElementById('ai-scan-overlay').classList.remove('hidden');
+    SFX.aiScan();
+    simLog(`<i class="fa-solid fa-brain text-purple-400 flex-shrink-0 mt-0.5"></i><span><strong class="text-white">Hybrid Vision Intelligence Pipeline</strong> initialising... MobileNetV3-Small + OpenCV heuristics active</span>`);
+    setAiPanel(`
+      <div style="color:rgba(0,212,255,0.7);font-size:10px;font-weight:700;margin-bottom:8px">SCANNING IMAGE...</div>
+      <div class="space-y-2">
+        ${['Edge density analysis','Dark ratio computation','Shadow pattern detection','Depth discontinuity check'].map((l,i) => `
+          <div style="display:flex;align-items:center;gap:6px;animation:slideInLeft ${0.2+i*0.15}s ease">
+            <div style="width:6px;height:6px;border-radius:50%;background:#00D4FF;animation:neuralPulse ${0.8+i*0.2}s ease-in-out infinite"></div>
+            <span style="color:rgba(255,255,255,0.5)">${l}</span>
+          </div>
+        `).join('')}
+      </div>
+    `);
+    updateStep(3, 'active');
+  }],
+  [4200, 4, () => {
+    document.getElementById('ai-scan-overlay').classList.add('hidden');
+    const conf = (86 + Math.random() * 9).toFixed(1);
+    simLog(`<i class="fa-solid fa-circle-check text-green-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#10B981">POTHOLE CONFIRMED</strong> — AI Confidence: <strong style="color:#00D4FF">${conf}%</strong> · Severity: <strong style="color:#EF4444">HIGH</strong> · Source: Hybrid Vision Pipeline</span>`);
+    setAiPanel(`
+      <div style="padding:10px;border-radius:8px;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.2);margin-bottom:8px">
+        <div style="color:#10B981;font-weight:700;font-size:11px">✅ POTHOLE CONFIRMED</div>
+        <div style="color:rgba(255,255,255,0.4);font-size:10px;margin-top:4px">AI Confidence: <strong style="color:#00D4FF">${conf}%</strong></div>
+      </div>
+      <div style="font-size:10px;color:rgba(255,255,255,0.4);margin-bottom:6px;font-weight:600">WHY THIS CLASSIFICATION:</div>
+      <div class="space-y-1.5">
+        ${[
+          ['Edge density > 0.28','Boundary discontinuity matches pothole pattern','#EF4444'],
+          ['Dark ratio 0.71','Deep shadow indicates surface depression','#F97316'],
+          ['Roughness score 0.91','Accelerometer data confirms physical impact','#F59E0B'],
+          ['Texture entropy high','Irregular surface consistent with pothole edges','#a78bfa'],
+        ].map(([k,v,c]) => `
+          <div style="padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.02);border-left:2px solid ${c}">
+            <div style="color:${c};font-size:10px;font-weight:600">${k}</div>
+            <div style="color:rgba(255,255,255,0.35);font-size:9px">${v}</div>
+          </div>
+        `).join('')}
+      </div>
+    `);
+    updateStep(3, 'done'); updateStep(4, 'done');
+    SFX.verify();
+  }],
+  [5600, 5, () => {
+    simReports++;
+    const hazard = HAZARD_TYPES[0];
+    incidentMarker = placeIncident(currentCity, hazard, 'high');
+    simLog(`<i class="fa-solid fa-cloud-arrow-up text-cyan-400 flex-shrink-0 mt-0.5"></i><span><strong class="text-white">Report submitted</strong> — Fake-complaint filter: <strong style="color:#10B981">PASS</strong>. Priority computed: <strong style="color:#EF4444">EMERGENCY</strong> (near school zone)</span>`);
+    simEmergency++;
+    updateSimKPIs();
+    updateStep(5, 'done');
+    SFX.alert();
+  }],
+  [7000, 6, () => {
+    addBlockchainRecord('report_submitted', '#00D4FF');
+    simLog(`<i class="fa-solid fa-link text-purple-400 flex-shrink-0 mt-0.5"></i><span>Blockchain Record <strong style="color:#a78bfa">#${blockchainCount}</strong> written — SHA-256 hash chain updated. Immutable audit trail active.</span>`);
+    updateStep(6, 'done');
+  }],
+  [8200, 7, () => {
+    simLog(`<i class="fa-solid fa-map-location-dot text-green-400 flex-shrink-0 mt-0.5"></i><span><strong class="text-white">Hazard live on map</strong> — RED marker placed at ${currentCity.name}. All connected dashboards updated within 30s via live polling.</span>`);
+    updateStep(7, 'done');
+  }],
+  [9500, 8, () => {
+    simLog(`<i class="fa-solid fa-users text-yellow-400 flex-shrink-0 mt-0.5"></i><span>Community verification triggered — <strong style="color:#F59E0B">3 citizens needed for PROBABLE status</strong>. Notifications sent to 12 nearby Road Guardians.</span>`);
+    updateStep(8, 'active');
+    // Simulate verifications arriving
+    let count = 0;
+    const vInterval = setInterval(() => {
+      count++;
+      simLog(`<i class="fa-solid fa-circle-check text-green-300 flex-shrink-0 mt-0.5"></i><span>Citizen verification ${count}/5 received. ${count < 3 ? 'Status: PENDING' : count === 3 ? '<strong style="color:#F97316">Status: PROBABLE ✓</strong>' : count === 5 ? '<strong style="color:#10B981">Status: VERIFIED ✅</strong>' : 'Building consensus...'}</span>`);
+      SFX.verify();
+      if (count === 5) {
+        clearInterval(vInterval);
+        simVerified++;
+        updateSimKPIs();
+      }
+    }, 800);
+    simTimers.push(vInterval);
+  }],
+  [14500, 9, () => {
+    simLog(`<i class="fa-solid fa-shield-halved text-green-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#10B981">VERIFIED by community (5/5)</strong> — Report escalation triggered. Authority auto-notification queued.</span>`);
+    updateStep(8,'done'); updateStep(9,'done');
+    SFX.verify();
+  }],
+  [16000, 10, () => {
+    simLog(`<i class="fa-solid fa-building-columns text-amber-400 flex-shrink-0 mt-0.5"></i><span><strong class="text-white">${currentCity.name} Municipal Corporation notified</strong> — AI ticket generated: location · severity · material recommendation: <strong style="color:#00D4FF">Cold Mix Asphalt</strong> · SLA: 7 days</span>`);
+    updateStep(10, 'done');
+  }],
+  [17800, 11, () => {
+    simLog(`<i class="fa-solid fa-list-ol text-red-400 flex-shrink-0 mt-0.5"></i><span>Priority Queue updated — Hazard placed at <strong style="color:#EF4444">POSITION #1 · EMERGENCY</strong>. 3 other districts deprioritised. AI triage complete.</span>`);
+    updateStep(11, 'done');
+    SFX.emergency();
+  }],
+  [19500, 12, () => {
+    simLog(`<i class="fa-solid fa-helmet-safety text-orange-400 flex-shrink-0 mt-0.5"></i><span>Contractor assigned — <strong class="text-white">GreenBuild Infra Pvt Ltd</strong>. Quality Score: 87/100. SLA clock started: <strong style="color:#F59E0B">7-day deadline</strong>. Delay tracker active.</span>`);
+    updateStep(12, 'done');
+  }],
+  [22000, 13, () => {
+    simLog(`<i class="fa-solid fa-road text-purple-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#a78bfa">Repair in progress</strong> — Cold Mix Asphalt applied. Before/after documentation recorded. Timeline event logged.</span>`);
+    updateStep(13, 'active');
+    // Animate marker turning green/resolved
+    if (incidentMarker) {
+      simMap.removeLayer(incidentMarker);
+      const lat = currentCity.center[0] + (Math.random()-0.5)*0.04;
+      const lon = currentCity.center[1] + (Math.random()-0.5)*0.04;
+      const resolvedIcon = L.divIcon({
+        html: `<div style="width:14px;height:14px;border-radius:50%;background:#10B981;border:2px solid #10B981;box-shadow:0 0 14px #10B981;animation:popIn 0.4s ease"></div>`,
+        className:'', iconSize:[14,14], iconAnchor:[7,7],
+      });
+      L.marker([lat,lon],{icon:resolvedIcon}).addTo(simMap);
+    }
+  }],
+  [24500, 14, () => {
+    addBlockchainRecord('repair_completed', '#10B981');
+    simLog(`<i class="fa-solid fa-link text-green-400 flex-shrink-0 mt-0.5"></i><span>Blockchain Record <strong style="color:#10B981">#${blockchainCount}</strong> — <strong>repair_completed</strong> event chained. Public audit trail updated.</span>`);
+    updateStep(13,'done'); updateStep(14,'done');
+  }],
+  [26000, 15, () => {
+    rqiBase = Math.min(100, rqiBase + 3.2);
+    updateHealthPulse(rqiBase);
+    simLog(`<i class="fa-solid fa-arrow-trend-up text-cyan-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#00D4FF">Road Quality Index ↑ +3.2 pts</strong> — Now ${rqiBase.toFixed(1)}/100 for ${currentCity.name}. Resolution bonus applied. Public dashboard updated.</span>`);
+    updateStep(15, 'done');
+    SFX.rqiRise();
+    document.getElementById('health-pulse-val').style.color = '#10B981';
+    setTimeout(() => document.getElementById('health-pulse-val').style.color = '#00D4FF', 2000);
+  }],
+  [27800, 16, () => {
+    const co2 = (12 + Math.random() * 8).toFixed(1);
+    simLog(`<i class="fa-solid fa-leaf text-green-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#10B981">Impact recorded</strong> — CO₂ reduced: <strong>${co2} kg/day</strong>. Fuel efficiency restored. Citizen earns <strong style="color:#00D4FF">25 civic points</strong>. 🎉 Simulation complete.</span>`);
+    updateStep(16, 'done');
+    // Enable monsoon button
+    document.getElementById('btn-monsoon').disabled = false;
+    document.getElementById('sim-mode-badge').textContent = 'COMPLETED';
+    document.getElementById('sim-mode-badge').style.cssText = 'background:rgba(16,185,129,0.12);color:#10B981;border-color:rgba(16,185,129,0.3);font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid';
+
+    // Trigger more random incidents
+    setTimeout(spawnRandomIncidents, 1500);
+  }],
+];
+
+function spawnRandomIncidents() {
+  const count = 3 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < count; i++) {
+    setTimeout(() => {
+      const city   = CITIES[Math.floor(Math.random() * CITIES.length)];
+      const hazard = HAZARD_TYPES[Math.floor(Math.random() * HAZARD_TYPES.length)];
+      const sev    = ['high','medium','low'][Math.floor(Math.random()*3)];
+      placeIncident(city, hazard, sev);
+      simReports++;
+      updateSimKPIs();
+      simLog(`<i class="fa-solid fa-triangle-exclamation flex-shrink-0 mt-0.5" style="color:${hazard.color}"></i><span>${hazard.emoji} <strong>${hazard.type.replace('_',' ')}</strong> · ${city.name} · Severity: ${sev.toUpperCase()}</span>`);
+      SFX.alert();
+    }, i * 1800);
+  }
+}
+
+// ── Simulation Controls ───────────────────────────────────────────────────────
+function startSimulation() {
+  if (simRunning) return;
+  simRunning = true;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-reset').disabled = false;
+  document.getElementById('sim-status-dot').style.background = '#EF4444';
+  document.getElementById('sim-status-dot').style.boxShadow = '0 0 8px #EF4444';
+  document.getElementById('sim-mode-badge').textContent = 'RUNNING';
+  document.getElementById('sim-mode-badge').style.cssText = 'background:rgba(239,68,68,0.12);color:#EF4444;border-color:rgba(239,68,68,0.3);font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid';
+
+  updateHealthPulse(rqiBase);
+
+  // Clock
+  simClockInt = setInterval(() => {
+    simElapsed++;
+    const m = String(Math.floor(simElapsed/60)).padStart(2,'0');
+    const s = String(simElapsed%60).padStart(2,'0');
+    document.getElementById('sim-elapsed').textContent = `${m}:${s}`;
+  }, 1000);
+
+  SIM_SEQUENCE.forEach(([delay, step, fn]) => {
+    const t = setTimeout(() => { updateStep(step, 'active'); fn(); }, delay);
+    simTimers.push(t);
+  });
+}
+
+function resetSimulation() {
+  simRunning = false;
+  simTimers.forEach(t => { clearTimeout(t); clearInterval(t); });
+  simTimers = [];
+  clearInterval(simClockInt);
+  simElapsed = 0; simStep = 0; blockchainCount = 0;
+  rqiBase = 72; simReports = 0; simVerified = 0; simEmergency = 0;
+
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-reset').disabled = true;
+  document.getElementById('btn-monsoon').disabled = true;
+  document.getElementById('sim-elapsed').textContent = '00:00';
+  document.getElementById('sim-status-dot').style.background = '#6B7280';
+  document.getElementById('sim-status-dot').style.boxShadow = '';
+  document.getElementById('sim-mode-badge').textContent = 'STANDBY';
+  document.getElementById('sim-mode-badge').style.cssText = 'background:rgba(255,255,255,0.05);color:rgba(255,255,255,0.3);border-color:rgba(255,255,255,0.08);font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid';
+  document.getElementById('incident-feed').innerHTML = '<div class="text-white/20 text-xs text-center py-8"><i class="fa-solid fa-play-circle text-2xl block mb-2 opacity-30"></i>Press Start Simulation to begin</div>';
+  document.getElementById('blockchain-feed').innerHTML = '<div class="text-white/20 text-xs text-center py-3">Awaiting events...</div>';
+  document.getElementById('ai-panel').innerHTML = '<div class="text-center py-6">Idle</div>';
+  document.getElementById('health-pulse-val').textContent = '—';
+  document.getElementById('pulse-bars').innerHTML = '';
+
+  simMarkers.forEach(m => simMap.removeLayer(m));
+  simMarkers = [];
+  if (incidentMarker) simMap.removeLayer(incidentMarker);
+
+  // Reset steps
+  for (let i = 1; i <= 16; i++) {
+    const c = document.getElementById(`step-circle-${i}`);
+    if (c) {
+      c.style.cssText = 'background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.2);width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;z-index:1;transition:all 0.4s';
+      c.innerHTML = i;
+    }
+  }
+  monsoonActive = false;
+  document.getElementById('monsoon-overlay').classList.remove('active');
+  updateSimKPIs();
+}
+
+// ── Monsoon Crisis Mode ───────────────────────────────────────────────────────
+function triggerMonsoon() {
+  if (monsoonActive) return;
+  monsoonActive = true;
+  document.getElementById('btn-monsoon').disabled = true;
+  document.getElementById('monsoon-overlay').classList.add('active');
+  document.getElementById('sim-mode-badge').textContent = 'MONSOON EMERGENCY';
+  document.getElementById('sim-mode-badge').style.cssText = 'background:rgba(59,130,246,0.2);color:#60a5fa;border-color:rgba(59,130,246,0.4);font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;border:1px solid';
+
+  SFX.monsoon();
+  simLog(`<i class="fa-solid fa-cloud-showers-heavy text-blue-400 flex-shrink-0 mt-0.5"></i><span style="color:#60a5fa"><strong>⛈️ MONSOON EMERGENCY MODE ACTIVATED</strong> — Heavy rainfall detected. Road collapse risk elevated. Emergency corridors being computed...</span>`);
+
+  const waterHazard = HAZARD_TYPES[2]; // waterlogging
+  let wave = 0;
+  const monsoonInterval = setInterval(() => {
+    wave++;
+    const city = CITIES[wave % CITIES.length];
+    placeIncident(city, waterHazard, 'high');
+    simReports++;
+    simEmergency++;
+    updateSimKPIs();
+
+    const alerts = [
+      `<i class="fa-solid fa-water text-blue-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#60a5fa">FLOOD ALERT</strong> — ${city.name} underpass submerged. Emergency corridor rerouted. Alert broadcast to 2,400 drivers.</span>`,
+      `<i class="fa-solid fa-triangle-exclamation text-red-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#EF4444">ROAD COLLAPSE RISK</strong> — ${city.name} district. Predictive AI: 78% failure probability within 12 hours.</span>`,
+      `<i class="fa-solid fa-ambulance text-orange-400 flex-shrink-0 mt-0.5"></i><span>Emergency corridor computed for ${city.name} — route safety score: 38/100. Alternate route recommended via NH-48.</span>`,
+    ];
+    simLog(alerts[wave % alerts.length]);
+    SFX.emergency();
+    addBlockchainRecord(`monsoon_alert_${city.name.toLowerCase()}`, '#3B82F6');
+
+    if (wave >= 5) {
+      clearInterval(monsoonInterval);
+      simLog(`<i class="fa-solid fa-circle-check text-green-400 flex-shrink-0 mt-0.5"></i><span><strong style="color:#10B981">RoadWatch AI Response Complete</strong> — 5 flood zones mapped, 3 emergency corridors active, all authorities notified. System stable.</span>`);
+      document.getElementById('monsoon-overlay').classList.remove('active');
+    }
+  }, 2000);
+  simTimers.push(monsoonInterval);
+}
+
+// Initial map flyover
+setTimeout(() => simMap.flyTo([20.5937, 78.9629], 5, { animate: true, duration: 2 }), 500);
+</script>
+{% endblock %}

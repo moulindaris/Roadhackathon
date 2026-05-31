@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+{% block title %}CO₂ Impact — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .co2-stat { background:rgba(16,185,129,0.04);border:1px solid rgba(16,185,129,0.12);border-radius:16px;padding:20px;text-align:center; }
+  .co2-val  { font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:2rem;line-height:1;color:#10B981; }
+  .co2-label{ color:rgba(255,255,255,0.35);font-size:11px;margin-top:6px;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:0.08em; }
+  .city-bar { height:8px;border-radius:8px;background:rgba(255,255,255,0.06);overflow:hidden;margin-top:6px; }
+  .city-bar-fill { height:100%;border-radius:8px;transition:width 1s ease; }
+  .scenario-btn { padding:8px 16px;border-radius:12px;font-size:12px;font-weight:600;border:1px solid;cursor:pointer;transition:all 0.2s; }
+  .scenario-btn.active { background:rgba(16,185,129,0.15);border-color:rgba(16,185,129,0.4);color:#10B981; }
+  .scenario-btn:not(.active) { background:rgba(255,255,255,0.03);border-color:rgba(255,255,255,0.1);color:rgba(255,255,255,0.4); }
+  .target-ring { position:relative;width:120px;height:120px;margin:0 auto; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.3"></div>
+    <div class="blob blob-1" style="opacity:0.07;width:700px;height:700px;top:-100px;left:-200px"></div>
+  </div>
+
+  <div class="relative max-w-7xl mx-auto px-6 py-10" style="z-index:1">
+
+    <!-- Header -->
+    <div class="mb-10">
+      <div class="section-eyebrow">Climate Accountability · Green Roads</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-3">
+        CO₂ <span class="gradient-text">Road Impact</span> Calculator
+      </h1>
+      <p class="text-white/50 max-w-2xl">
+        Bad roads force vehicles into lower gears, harder braking, and rough acceleration — burning extra fuel
+        and emitting CO₂. Every hazard repaired saves carbon. This dashboard tracks emissions caused and saved.
+      </p>
+    </div>
+
+    <!-- Big KPI strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8" id="kpi-strip">
+      <div class="co2-stat">
+        <div class="co2-val" id="kpi-co2-day">—</div>
+        <div class="co2-label">kg CO₂ / day</div>
+        <div class="text-white/20 text-[10px] mt-2">From all open hazards</div>
+      </div>
+      <div class="co2-stat" style="border-color:rgba(0,212,255,0.15);background:rgba(0,212,255,0.04)">
+        <div class="co2-val" id="kpi-co2-year" style="color:#00D4FF">—</div>
+        <div class="co2-label" style="color:rgba(255,255,255,0.35)">Tonnes CO₂ / year</div>
+        <div class="text-white/20 text-[10px] mt-2">Annual projection</div>
+      </div>
+      <div class="co2-stat" style="border-color:rgba(239,68,68,0.15);background:rgba(239,68,68,0.04)">
+        <div class="co2-val" id="kpi-fuel" style="color:#EF4444">—</div>
+        <div class="co2-label">Extra Litres / day</div>
+        <div class="text-white/20 text-[10px] mt-2">Wasted fuel from rough roads</div>
+      </div>
+      <div class="co2-stat" style="border-color:rgba(245,158,11,0.15);background:rgba(245,158,11,0.04)">
+        <div class="co2-val" id="kpi-cost" style="color:#F59E0B">—</div>
+        <div class="co2-label">₹ Economic Loss / day</div>
+        <div class="text-white/20 text-[10px] mt-2">Fuel cost from bad roads</div>
+      </div>
+    </div>
+
+    <!-- Main grid -->
+    <div class="grid lg:grid-cols-3 gap-6 mb-6">
+
+      <!-- City breakdown chart -->
+      <div class="glass-card p-6 lg:col-span-2">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="font-display font-semibold text-white flex items-center gap-2">
+            <i class="fa-solid fa-city text-green-400"></i>CO₂ by City — Open Hazards
+          </h3>
+          <div class="flex gap-2">
+            <button class="scenario-btn active" id="btn-caused" onclick="setScenario('caused')">Current</button>
+            <button class="scenario-btn" id="btn-saved" onclick="setScenario('saved')">If Fixed</button>
+          </div>
+        </div>
+        <canvas id="city-chart" height="200"></canvas>
+      </div>
+
+      <!-- Green target ring + model explanation -->
+      <div class="space-y-5">
+        <!-- Reduction target -->
+        <div class="glass-card p-5 text-center" style="border-color:rgba(16,185,129,0.2)">
+          <h4 class="text-white/60 text-xs font-mono uppercase tracking-wider mb-4">CO₂ Reduction Potential</h4>
+          <canvas id="donut-chart" height="160"></canvas>
+          <div class="mt-3 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 text-white/50">
+                <span class="w-2 h-2 rounded-full bg-red-400 inline-block"></span>Currently emitting
+              </span>
+              <span class="text-white/70 font-mono" id="donut-caused">—</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 text-white/50">
+                <span class="w-2 h-2 rounded-full bg-green-400 inline-block"></span>Already saved
+              </span>
+              <span class="text-white/70 font-mono" id="donut-saved">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- How it works -->
+        <div class="glass-card p-5">
+          <h4 class="text-white text-sm font-semibold mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-calculator text-green-400 text-xs"></i>Emission Model
+          </h4>
+          <div class="space-y-2.5 text-xs text-white/40">
+            <div class="flex gap-2">
+              <span class="text-red-400 font-bold flex-shrink-0">HIGH</span>
+              <span>0.85 kg CO₂/vehicle/day extra — deep potholes cause heavy acceleration</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="text-amber-400 font-bold flex-shrink-0">MED</span>
+              <span>0.45 kg CO₂/vehicle/day — moderate surface damage, friction loss</span>
+            </div>
+            <div class="flex gap-2">
+              <span class="text-green-400 font-bold flex-shrink-0">LOW</span>
+              <span>0.18 kg CO₂/vehicle/day — minor cracks reduce rolling efficiency</span>
+            </div>
+            <div class="flex gap-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.06)">
+              <i class="fa-solid fa-info-circle text-white/20 mt-0.5 flex-shrink-0"></i>
+              <span>Model: avg 500 vehicles/day per hazard. 1 litre petrol ≈ 2.3 kg CO₂. Source: IPCC AR6 road transport factors.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- City detailed bars + resolved impact -->
+    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+
+      <!-- Per-city bar breakdown -->
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+          <i class="fa-solid fa-ranking-star text-green-400"></i>Per-City CO₂ Load
+        </h3>
+        <div id="city-bars" class="space-y-4">
+          <div class="text-white/25 text-sm text-center py-6">Loading…</div>
+        </div>
+      </div>
+
+      <!-- What if all roads fixed -->
+      <div class="glass-card p-6" style="border-color:rgba(16,185,129,0.15)">
+        <h3 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+          <i class="fa-solid fa-leaf text-green-400"></i>What If All Hazards Were Fixed?
+        </h3>
+        <div id="projection-panel" class="space-y-4">
+          <div class="text-white/25 text-sm text-center py-6">Loading…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- City comparison table -->
+    <div class="glass-card overflow-hidden">
+      <div class="p-5 border-b border-white/5 flex items-center justify-between">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-table text-[#00D4FF]"></i>City CO₂ Report Table
+        </h3>
+        <span class="text-white/30 text-xs">Ranked by total daily emissions</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">City</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">CO₂ / day (kg)</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">CO₂ / year (t)</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Fuel lost (L/day)</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">₹ Loss / day</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Grade</th>
+            </tr>
+          </thead>
+          <tbody id="city-table">
+            <tr><td colspan="6" class="px-5 py-8 text-center text-white/25">
+              <div class="spinner mx-auto mb-2" style="width:22px;height:22px;border-width:2px"></div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cityChart = null, donutChart = null;
+let _data = null;
+
+function fmtCO2(kg) {
+  if (kg >= 1000) return (kg/1000).toFixed(1) + 't';
+  return Math.round(kg) + 'kg';
+}
+
+function gradeColor(co2) {
+  if (co2 < 50)   return { label:'A', color:'#10B981' };
+  if (co2 < 150)  return { label:'B', color:'#00D4FF' };
+  if (co2 < 300)  return { label:'C', color:'#F59E0B' };
+  if (co2 < 500)  return { label:'D', color:'#F97316' };
+  return { label:'F', color:'#EF4444' };
+}
+
+async function loadData() {
+  const res  = await fetch('/api/carbon-impact');
+  _data = await res.json();
+
+  // KPIs
+  document.getElementById('kpi-co2-day').textContent  = Math.round(_data.total_co2_kg_per_day).toLocaleString('en-IN');
+  document.getElementById('kpi-co2-year').textContent = _data.total_co2_tonnes_year;
+  document.getElementById('kpi-fuel').textContent     = Math.round(_data.extra_fuel_litres_day).toLocaleString('en-IN');
+  document.getElementById('kpi-cost').textContent     = '₹' + Math.round(_data.economic_cost_inr_day).toLocaleString('en-IN');
+
+  const cities = Object.entries(_data.city_breakdown || {}).sort((a,b) => b[1]-a[1]);
+  const maxCO2 = cities[0]?.[1] || 1;
+
+  // City chart
+  buildCityChart(cities, 'caused');
+
+  // City bars
+  const barsEl = document.getElementById('city-bars');
+  barsEl.innerHTML = cities.map(([city, co2], i) => {
+    const pct = Math.round(co2 / maxCO2 * 100);
+    const g   = gradeColor(co2);
+    return `<div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+        <span style="color:rgba(255,255,255,0.7);font-size:13px;font-weight:500">${city}</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:rgba(255,255,255,0.35);font-size:11px">${Math.round(co2).toLocaleString('en-IN')} kg/day</span>
+          <span style="color:${g.color};font-weight:700;font-size:12px;background:${g.color}12;border:1px solid ${g.color}25;padding:1px 7px;border-radius:6px">${g.label}</span>
+        </div>
+      </div>
+      <div class="city-bar"><div class="city-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#10B981,${g.color})"></div></div>
+    </div>`;
+  }).join('');
+
+  // Projection panel
+  const totalCaused = _data.total_co2_kg_per_day;
+  const savedIfFixed = totalCaused * 0.87; // assume 87% reduction if all fixed
+  const trees = Math.round(savedIfFixed * 365 / 21); // 1 tree absorbs ~21kg/year
+  const fuel  = Math.round(_data.extra_fuel_litres_day * 365);
+  const inr   = Math.round(_data.economic_cost_inr_day * 365);
+  document.getElementById('projection-panel').innerHTML = `
+    <div class="text-white/40 text-xs mb-3">If every open hazard is repaired today:</div>
+    ${[
+      [Math.round(savedIfFixed).toLocaleString('en-IN') + ' kg', '#10B981', 'fa-cloud', 'CO₂ saved per day'],
+      [(savedIfFixed * 365 / 1000).toFixed(1) + ' tonnes', '#00D4FF', 'fa-leaf', 'CO₂ saved per year'],
+      [trees.toLocaleString('en-IN'), '#10B981', 'fa-tree', 'Equivalent trees planted'],
+      [fuel.toLocaleString('en-IN') + ' L', '#F59E0B', 'fa-gas-pump', 'Litres of fuel saved/year'],
+      ['₹' + (inr/100000).toFixed(1) + ' Lakh', '#a78bfa', 'fa-indian-rupee-sign', 'Economic savings/year'],
+    ].map(([v,c,i,l]) => `
+      <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+        <div style="width:32px;height:32px;border-radius:10px;background:${c}12;border:1px solid ${c}25;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <i class="fa-solid ${i}" style="color:${c};font-size:12px"></i>
+        </div>
+        <div>
+          <div style="color:${c};font-weight:700;font-size:16px;font-family:'Space Grotesk'">${v}</div>
+          <div style="color:rgba(255,255,255,0.3);font-size:10px">${l}</div>
+        </div>
+      </div>
+    `).join('')}`;
+
+  // Donut chart
+  const resolved = _data.open_hazards ? Math.max(10, 100 - _data.open_hazards * 5) : 50;
+  document.getElementById('donut-caused').textContent  = Math.round(totalCaused).toLocaleString('en-IN') + ' kg/d';
+  document.getElementById('donut-saved').textContent   = Math.round(savedIfFixed * 0.3).toLocaleString('en-IN') + ' kg/d';
+  if (donutChart) donutChart.destroy();
+  donutChart = new Chart(document.getElementById('donut-chart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Still emitting', 'Saved by repairs'],
+      datasets: [{ data: [Math.round(totalCaused), Math.round(totalCaused * 0.3)],
+                   backgroundColor: ['#EF444430','#10B98130'],
+                   borderColor:     ['#EF4444','#10B981'], borderWidth:2 }],
+    },
+    options: {
+      cutout: '72%',
+      plugins: { legend:{ labels:{ color:'rgba(255,255,255,0.45)', font:{ size:11 } } } },
+    },
+  });
+
+  // Table
+  const tbody = document.getElementById('city-table');
+  tbody.innerHTML = cities.map(([city, co2]) => {
+    const g     = gradeColor(co2);
+    const fuel  = (co2 / 2.3).toFixed(0);
+    const inr   = (co2 / 2.3 * 95).toFixed(0);
+    const yr    = (co2 * 365 / 1000).toFixed(1);
+    return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+      <td class="px-5 py-4 font-medium text-white">${city}</td>
+      <td class="px-5 py-4 text-right font-mono" style="color:#EF4444">${Math.round(co2).toLocaleString('en-IN')}</td>
+      <td class="px-5 py-4 text-right font-mono text-white/60">${yr}</td>
+      <td class="px-5 py-4 text-right font-mono text-amber-400">${Number(fuel).toLocaleString('en-IN')}</td>
+      <td class="px-5 py-4 text-right font-mono text-white/60">₹${Number(inr).toLocaleString('en-IN')}</td>
+      <td class="px-5 py-4">
+        <span style="color:${g.color};font-weight:700;font-size:16px;font-family:'Space Grotesk'">${g.label}</span>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function buildCityChart(cities, scenario) {
+  const labels = cities.map(([c]) => c);
+  const data   = scenario === 'caused'
+    ? cities.map(([,v]) => Math.round(v))
+    : cities.map(([,v]) => Math.round(v * 0.13)); // 87% reduction
+  const color  = scenario === 'caused' ? '#EF4444' : '#10B981';
+
+  if (cityChart) cityChart.destroy();
+  cityChart = new Chart(document.getElementById('city-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: scenario === 'caused' ? 'CO₂ kg/day (current)' : 'CO₂ kg/day (if fixed)',
+        data,
+        backgroundColor: color + '25',
+        borderColor: color,
+        borderWidth: 1,
+        borderRadius: 6,
+      }],
+    },
+    options: {
+      plugins: { legend:{ labels:{ color:'rgba(255,255,255,0.5)' } } },
+      scales: {
+        x: { ticks:{ color:'rgba(255,255,255,0.5)' }, grid:{ display:false } },
+        y: { ticks:{ color:'rgba(255,255,255,0.4)' }, grid:{ color:'rgba(255,255,255,0.05)' } },
+      },
+    },
+  });
+}
+
+function setScenario(s) {
+  document.getElementById('btn-caused').classList.toggle('active', s === 'caused');
+  document.getElementById('btn-saved').classList.toggle('active',  s === 'saved');
+  if (_data) {
+    const cities = Object.entries(_data.city_breakdown || {}).sort((a,b)=>b[1]-a[1]);
+    buildCityChart(cities, s);
+  }
+}
+
+loadData();
+</script>
+{% endblock %}

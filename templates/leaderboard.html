@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Citizen Leaderboard — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-5xl mx-auto px-6 py-12">
+
+    <!-- Header -->
+    <div class="text-center mb-12">
+      <div class="section-eyebrow">Civic Participation · Gamification</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Citizen <span class="gradient-text">Leaderboard</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-xl mx-auto">
+        Earn points by reporting hazards and verifying community reports.
+        Top reporters drive real road safety improvements.
+      </p>
+    </div>
+
+    <!-- My Profile Card -->
+    <div id="my-profile" class="glass-card p-6 mb-10 border border-[#00D4FF]/10">
+      <div class="flex items-center gap-4">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#00D4FF]/20 to-[#7C3AED]/20
+                    flex items-center justify-center text-3xl" id="my-badge-icon">👀</div>
+        <div class="flex-1">
+          <p class="text-white/40 text-xs mb-0.5">YOUR PROFILE</p>
+          <h2 class="font-display font-bold text-xl text-white" id="my-badge-name">Loading…</h2>
+          <p class="text-white/40 text-sm" id="my-id"></p>
+        </div>
+        <div class="text-right">
+          <div class="font-display font-bold text-3xl text-[#00D4FF]" id="my-points">—</div>
+          <div class="text-white/40 text-xs">Civic Points</div>
+        </div>
+        <div class="text-right">
+          <div class="font-display font-bold text-2xl text-purple-400" id="my-rank">—</div>
+          <div class="text-white/40 text-xs">Global Rank</div>
+        </div>
+      </div>
+
+      <!-- Point progress to next badge -->
+      <div class="mt-4" id="my-progress-wrap">
+        <div class="flex justify-between text-xs text-white/30 mb-1">
+          <span id="my-progress-label">Progress to next badge</span>
+          <span id="my-progress-pct"></span>
+        </div>
+        <div class="h-2 rounded-full bg-white/5 overflow-hidden">
+          <div id="my-progress-bar" class="h-full rounded-full bg-gradient-to-r from-[#00D4FF] to-[#7C3AED] transition-all duration-700" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Badge Legend -->
+    <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-10">
+      {% for badge in [
+        ('🌱','New Citizen','10 pts'),
+        ('⭐','Contributor','50 pts'),
+        ('📋','Active Reporter','100 pts'),
+        ('🔭','Senior Watcher','200 pts'),
+        ('🛡️','Road Guardian','500 pts'),
+        ('👀','Observer','0 pts'),
+      ] %}
+      <div class="glass-card p-3 text-center">
+        <div class="text-2xl mb-1">{{ badge[0] }}</div>
+        <div class="text-white text-xs font-medium">{{ badge[1] }}</div>
+        <div class="text-white/30 text-xs">{{ badge[2] }}</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Leaderboard Table -->
+    <div class="glass-card overflow-hidden">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white">
+          <i class="fa-solid fa-trophy text-yellow-400 mr-2"></i>Top Citizens
+        </h3>
+      </div>
+      <div id="leaderboard-rows" class="divide-y divide-white/5">
+        <div class="p-8 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:24px;height:24px;border-width:3px"></div>
+          Loading…
+        </div>
+      </div>
+    </div>
+
+    <!-- How to earn points -->
+    <div class="glass-card p-6 mt-8">
+      <h3 class="font-display font-semibold text-white mb-4">
+        <i class="fa-solid fa-coins text-yellow-400 mr-2"></i>How to Earn Points
+      </h3>
+      <div class="grid sm:grid-cols-3 gap-4 text-sm">
+        {% for item in [
+          ('📍', 'Report a Hazard', '10 pts base'),
+          ('⚠️', 'High-severity report', '+5 pts bonus'),
+          ('🤖', 'AI confidence > 70%', '+3 pts bonus'),
+          ('✅', 'Verify a report', '+3 pts'),
+          ('🔶', 'Report reaches Probable', 'Community bonus'),
+          ('🏆', 'Report gets Resolved', 'Impact badge'),
+        ] %}
+        <div class="flex items-start gap-3 p-3 bg-white/[0.02] rounded-xl border border-white/5">
+          <span class="text-xl">{{ item[0] }}</span>
+          <div>
+            <p class="text-white font-medium">{{ item[1] }}</p>
+            <p class="text-white/40 text-xs">{{ item[2] }}</p>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const BADGE_LEVELS = [
+    { pts: 500, name: 'Road Guardian',   icon: '🛡️' },
+    { pts: 200, name: 'Senior Watcher',  icon: '🔭' },
+    { pts: 100, name: 'Active Reporter', icon: '📋' },
+    { pts: 50,  name: 'Contributor',     icon: '⭐' },
+    { pts: 10,  name: 'New Citizen',     icon: '🌱' },
+    { pts: 0,   name: 'Observer',        icon: '👀' },
+  ];
+
+  function nextBadge(pts) {
+    for (const b of BADGE_LEVELS) {
+      if (pts < b.pts) return b;
+    }
+    return null;
+  }
+
+  // My profile
+  fetch('/api/profile')
+    .then(r => r.json())
+    .then(p => {
+      document.getElementById('my-badge-icon').textContent = p.badge_icon;
+      document.getElementById('my-badge-name').textContent = p.badge;
+      document.getElementById('my-id').textContent         = `ID: ${p.id}  ·  ${p.reports_count} reports  ·  ${p.verified_count} verifications`;
+      document.getElementById('my-points').textContent     = p.civic_points;
+      document.getElementById('my-rank').textContent       = `#${p.rank}`;
+
+      const nb = nextBadge(p.civic_points);
+      if (nb) {
+        const prev   = BADGE_LEVELS[BADGE_LEVELS.findIndex(b => b.pts === nb.pts) + 1] || { pts: 0 };
+        const pct    = Math.min(100, Math.round((p.civic_points - prev.pts) / (nb.pts - prev.pts) * 100));
+        document.getElementById('my-progress-label').textContent = `Progress to ${nb.icon} ${nb.name}`;
+        document.getElementById('my-progress-pct').textContent   = `${p.civic_points} / ${nb.pts}`;
+        document.getElementById('my-progress-bar').style.width   = pct + '%';
+      } else {
+        document.getElementById('my-progress-wrap').innerHTML =
+          '<p class="text-[#00D4FF] text-xs text-center">🏆 Maximum badge achieved!</p>';
+      }
+    });
+
+  // Leaderboard
+  fetch('/api/leaderboard?limit=20')
+    .then(r => r.json())
+    .then(rows => {
+      const el = document.getElementById('leaderboard-rows');
+      if (!rows.length) { el.innerHTML = '<p class="p-6 text-white/30 text-sm">No data yet.</p>'; return; }
+
+      const RANK_STYLE = ['text-yellow-400', 'text-gray-300', 'text-orange-400'];
+
+      el.innerHTML = rows.map((u, i) => {
+        const rankColor = RANK_STYLE[i] || 'text-white/40';
+        const rankMedal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`;
+        return `
+          <div class="flex items-center gap-4 px-6 py-4 hover:bg-white/[0.02] transition">
+            <div class="w-8 text-center font-mono font-bold text-sm ${rankColor}">${rankMedal}</div>
+            <div class="text-2xl">${u.badge_icon}</div>
+            <div class="flex-1 min-w-0">
+              <p class="text-white text-sm font-medium truncate">${u.name}</p>
+              <p class="text-white/30 text-xs">${u.badge}  ·  ${u.reports_count} reports  ·  Trust: ${u.trust_score}</p>
+            </div>
+            <div class="text-right">
+              <div class="font-display font-bold text-[#00D4FF]">${u.civic_points}</div>
+              <div class="text-white/30 text-xs">points</div>
+            </div>
+          </div>`;
+      }).join('');
+    });
+</script>
+{% endblock %}

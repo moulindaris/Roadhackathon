@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+{% block title %}Road Database — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.35"></div>
+    <div class="blob blob-1" style="opacity:0.10;width:700px;height:700px;top:-150px;right:-200px"></div>
+  </div>
+  <div class="relative max-w-6xl mx-auto px-6 py-10" style="z-index:1">
+
+    <!-- Header -->
+    <div class="mb-10">
+      <div class="section-eyebrow">Transparency · Accountability</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-3">
+        Road <span class="gradient-text">Database</span>
+      </h1>
+      <p class="text-white/50 max-w-2xl">
+        Official metadata for every road — contractor, budget, maintenance history, and the authority responsible for repairs.
+      </p>
+    </div>
+
+    <!-- Filters -->
+    <div class="glass-card p-5 mb-8 flex flex-wrap gap-3 items-end">
+      <div class="flex-1 min-w-[200px]">
+        <label class="text-white/40 text-xs block mb-1.5 font-mono uppercase tracking-wider">Search road / ID / city</label>
+        <input id="rd-search" type="text" placeholder="e.g. NH-44, Chennai, Bharath Roads…"
+               class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm placeholder-white/20 focus:outline-none focus:border-[#00D4FF]/50 transition" />
+      </div>
+      <div>
+        <label class="text-white/40 text-xs block mb-1.5 font-mono uppercase tracking-wider">Road Type</label>
+        <select id="rd-type"
+                class="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#00D4FF]/50 transition">
+          <option value="">All Types</option>
+          <option value="NH">National Highway (NH)</option>
+          <option value="SH">State Highway (SH)</option>
+          <option value="MDR">Major District Road (MDR)</option>
+          <option value="Urban">Urban Road</option>
+          <option value="Village">Village Road</option>
+        </select>
+      </div>
+      <button onclick="loadRoads()"
+              class="px-6 py-2.5 rounded-xl font-semibold text-sm text-white transition-all duration-300"
+              style="background:linear-gradient(135deg,#00D4FF,#7C3AED)">
+        <i class="fa-solid fa-magnifying-glass mr-2"></i>Search
+      </button>
+    </div>
+
+    <!-- Type Legend -->
+    <div class="flex flex-wrap gap-2 mb-8">
+      {% for type, color, label in [
+        ('NH','#00D4FF','National Highway'),
+        ('SH','#A78BFA','State Highway'),
+        ('MDR','#F59E0B','Major District Road'),
+        ('Urban','#10B981','Urban Road'),
+        ('Village','#F97316','Village Road'),
+      ] %}
+      <span class="px-3 py-1 rounded-full text-xs font-mono font-bold border"
+            style="color:{{ color }};border-color:{{ color }}33;background:{{ color }}0d">
+        {{ type }} · {{ label }}
+      </span>
+      {% endfor %}
+    </div>
+
+    <!-- View toggle -->
+    <div class="flex gap-2 mb-5">
+      <button data-view="grid" onclick="switchView('grid')"
+              class="view-btn active px-4 py-2 rounded-xl text-sm font-semibold transition"
+              style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);color:#00D4FF">
+        <i class="fa-solid fa-grip mr-2"></i>Road Grid
+      </button>
+      <button data-view="schedule" onclick="switchView('schedule')"
+              class="view-btn px-4 py-2 rounded-xl text-sm font-semibold transition"
+              style="border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.4)">
+        <i class="fa-solid fa-calendar-days mr-2"></i>Maintenance Schedule
+      </button>
+      <a href="/data-sources"
+         class="ml-auto px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
+         style="border:1px solid rgba(255,255,255,0.08);color:rgba(255,255,255,0.35)">
+        <i class="fa-solid fa-database text-[#00D4FF]"></i>Data Sources
+      </a>
+    </div>
+
+    <!-- Roads Grid -->
+    <div id="view-grid">
+      <div id="roads-grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="col-span-3 p-12 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>
+          Loading roads…
+        </div>
+      </div>
+    </div>
+
+    <!-- Maintenance Schedule -->
+    <div id="view-schedule" class="hidden">
+      <div class="glass-card p-6 mb-5" style="border-color:rgba(245,158,11,0.2)">
+        <h2 class="font-display font-semibold text-white text-lg flex items-center gap-2 mb-1">
+          <i class="fa-solid fa-calendar-check text-amber-400"></i>Maintenance Schedule
+        </h2>
+        <p class="text-white/35 text-sm">
+          Next inspection dates computed from last relaying + maintenance cycle.
+          <span class="text-red-400 font-medium">Overdue</span> roads are highlighted.
+        </p>
+      </div>
+      <div id="schedule-grid">
+        <div class="glass-card p-10 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading schedule…
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TYPE_COLOR = {
+  NH:      '#00D4FF', SH:     '#A78BFA',
+  MDR:     '#F59E0B', Urban:  '#10B981',
+  Village: '#F97316',
+};
+const TYPE_LABEL = {
+  NH: 'National Highway', SH: 'State Highway',
+  MDR: 'Major District Road', Urban: 'Urban Road', Village: 'Village Road',
+};
+
+function confBadge(c) {
+  if (c === 'HIGH')          return `<span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono border" style="background:#10B98110;color:#10B981;border-color:#10B98130">✓ HIGH</span>`;
+  if (c === 'MEDIUM')        return `<span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono border" style="background:#F59E0B10;color:#F59E0B;border-color:#F59E0B30">? MEDIUM</span>`;
+  if (c === 'USER REPORTED') return `<span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono border" style="background:#60A5FA10;color:#60A5FA;border-color:#60A5FA30">👤 USER</span>`;
+  return `<span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono border" style="background:#6B728010;color:#9CA3AF;border-color:#6B728025">~ EST.</span>`;
+}
+
+function rqiColor(rqi) {
+  if (rqi >= 85) return '#10B981';
+  if (rqi >= 70) return '#00D4FF';
+  if (rqi >= 55) return '#F59E0B';
+  return '#EF4444';
+}
+
+function budgetBar(sanctioned, spent) {
+  const pct = sanctioned > 0 ? Math.min(100, Math.round(spent / sanctioned * 100)) : 0;
+  const col = pct > 95 ? '#EF4444' : pct > 80 ? '#F59E0B' : '#10B981';
+  return `
+    <div class="flex justify-between text-xs mb-1" style="color:rgba(255,255,255,0.4)">
+      <span>Budget utilisation</span><span style="color:${col}">${pct}%</span>
+    </div>
+    <div class="h-1.5 rounded-full" style="background:rgba(255,255,255,0.05)">
+      <div class="h-full rounded-full transition-all" style="width:${pct}%;background:${col}"></div>
+    </div>`;
+}
+
+function renderRoads(roads) {
+  const grid = document.getElementById('roads-grid');
+  if (!roads.length) {
+    grid.innerHTML = '<p class="col-span-3 text-center text-white/30 py-16">No roads found matching your criteria.</p>';
+    return;
+  }
+  grid.innerHTML = roads.map(r => {
+    const col   = TYPE_COLOR[r.road_type] || '#00D4FF';
+    const sanCr = (r.budget_sanctioned / 1e7).toFixed(1);
+    const spCr  = (r.budget_spent      / 1e7).toFixed(1);
+    return `
+    <a href="/road/${r.id}" class="glass-card p-5 block hover:border-[#00D4FF]/30 transition-all duration-300 group border border-white/5">
+      <!-- Type badge + ID -->
+      <div class="flex items-start justify-between mb-3">
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold"
+              style="background:${col}15;color:${col};border:1px solid ${col}30">
+          ${r.road_type}
+        </span>
+        <span class="font-mono text-[11px] text-white/30">${r.id}</span>
+      </div>
+
+      <!-- Name -->
+      <h3 class="font-display font-semibold text-white text-base mb-1 group-hover:text-[#00D4FF] transition line-clamp-2">${r.road_name}</h3>
+      <p class="text-white/40 text-xs mb-4">
+        <i class="fa-solid fa-location-dot mr-1"></i>${r.city}${r.district && r.district !== r.city ? ', ' + r.district : ''} · ${r.state}
+      </p>
+
+      <!-- Key stats row -->
+      <div class="grid grid-cols-3 gap-2 mb-4 text-center">
+        <div class="bg-white/[0.03] rounded-lg py-2 px-1">
+          <div class="font-bold text-sm" style="color:${rqiColor(r.rqi)}">${r.rqi}</div>
+          <div class="text-white/30 text-[10px]">RQI</div>
+        </div>
+        <div class="bg-white/[0.03] rounded-lg py-2 px-1">
+          <div class="font-bold text-sm text-white">${r.length_km.toFixed(0)} km</div>
+          <div class="text-white/30 text-[10px]">Length</div>
+        </div>
+        <div class="bg-white/[0.03] rounded-lg py-2 px-1">
+          <div class="font-bold text-sm text-[#00D4FF]">₹${sanCr}Cr</div>
+          <div class="text-white/30 text-[10px]">Budget</div>
+        </div>
+      </div>
+
+      <!-- Budget bar -->
+      ${budgetBar(r.budget_sanctioned, r.budget_spent)}
+
+      <!-- Footer -->
+      <div class="mt-4 pt-3 space-y-1.5" style="border-top:1px solid rgba(255,255,255,0.05)">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-white/35 text-xs truncate">
+            <i class="fa-solid fa-helmet-safety mr-1"></i>${r.contractor_name}
+          </span>
+          ${confBadge(r.contractor_confidence || r.budget_confidence)}
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-white/25 text-[10px] font-mono">
+            Budget: ${confBadge(r.budget_confidence)}
+            ${r.budget_last_updated ? `· Updated ${r.budget_last_updated}` : ''}
+          </span>
+        </div>
+      </div>
+    </a>`;
+  }).join('');
+}
+
+function loadRoads() {
+  const search = document.getElementById('rd-search').value.trim();
+  const type   = document.getElementById('rd-type').value;
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (type)   params.set('type', type);
+
+  // Always switch to grid view so results are visible
+  switchView('grid');
+
+  document.getElementById('roads-grid').innerHTML = `
+    <div class="col-span-3 p-12 text-center text-white/30 text-sm">
+      <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading…</div>`;
+
+  fetch('/api/roads?' + params.toString())
+    .then(r => { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+    .then(renderRoads)
+    .catch(() => {
+      document.getElementById('roads-grid').innerHTML =
+        '<p class="col-span-3 text-center text-red-400/70 py-16 text-sm">Could not load roads. Please try again.</p>';
+    });
+}
+
+// Search on Enter or live as-you-type (debounced)
+let _rdTimer;
+document.getElementById('rd-search').addEventListener('input', () => {
+  clearTimeout(_rdTimer);
+  _rdTimer = setTimeout(loadRoads, 350);
+});
+document.getElementById('rd-search').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { clearTimeout(_rdTimer); loadRoads(); }
+});
+
+loadRoads();
+
+// ── View switching ─────────────────────────────────────────────────────────────
+function switchView(view) {
+  document.querySelectorAll('.view-btn').forEach(b => {
+    const isActive = b.dataset.view === view;
+    b.style.background = isActive ? 'rgba(0,212,255,0.1)' : 'transparent';
+    b.style.borderColor = isActive ? 'rgba(0,212,255,0.3)' : 'rgba(255,255,255,0.1)';
+    b.style.color = isActive ? '#00D4FF' : 'rgba(255,255,255,0.4)';
+  });
+  document.getElementById('view-grid').classList.toggle('hidden', view !== 'grid');
+  document.getElementById('view-schedule').classList.toggle('hidden', view !== 'schedule');
+  if (view === 'schedule') loadSchedule();
+}
+
+// ── Maintenance Schedule ──────────────────────────────────────────────────────
+let scheduleLoaded = false;
+function loadSchedule() {
+  if (scheduleLoaded) return;
+  scheduleLoaded = true;
+  fetch('/api/maintenance-schedule')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(renderSchedule)
+    .catch(() => {
+      document.getElementById('schedule-grid').innerHTML =
+        '<p class="text-red-400/60 text-sm text-center py-8">Could not load maintenance schedule.</p>';
+    });
+}
+
+const STATUS_CFG = {
+  overdue:  { color: '#EF4444', label: 'Overdue',   icon: 'fa-triangle-exclamation' },
+  due_soon: { color: '#F59E0B', label: 'Due Soon',  icon: 'fa-clock' },
+  upcoming: { color: '#10B981', label: 'Upcoming',  icon: 'fa-calendar-check' },
+  unknown:  { color: '#6B7280', label: 'Unknown',   icon: 'fa-question' },
+};
+
+function renderSchedule(roads) {
+  const el = document.getElementById('schedule-grid');
+  if (!roads.length) {
+    el.innerHTML = '<p class="text-white/30 text-sm text-center py-12">No maintenance data available.</p>';
+    return;
+  }
+  const overdueCnt  = roads.filter(r => r.schedule_status === 'overdue').length;
+  const due_soonCnt = roads.filter(r => r.schedule_status === 'due_soon').length;
+  el.innerHTML = `
+    <!-- Summary chips -->
+    <div class="flex flex-wrap gap-3 mb-6">
+      ${[['overdue','#EF4444',overdueCnt,'Overdue'],['due_soon','#F59E0B',due_soonCnt,'Due Soon'],
+         ['upcoming','#10B981',roads.length-overdueCnt-due_soonCnt,'Upcoming']].map(([s,c,n,l]) => `
+      <div class="glass-card px-4 py-3 flex items-center gap-3 min-w-[120px]">
+        <div class="w-2.5 h-2.5 rounded-full" style="background:${c}"></div>
+        <div><div class="font-bold text-lg text-white">${n}</div>
+             <div class="text-white/35 text-xs">${l}</div></div>
+      </div>`).join('')}
+    </div>
+    <!-- Table -->
+    <div class="glass-card overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.06)">
+              ${['Road','Type','City','RQI','Last Relaid','Cycle','Next Inspection','Status','Engineer'].map(h =>
+                `<th class="text-left px-4 py-3 text-white/35 text-xs font-mono uppercase tracking-wider whitespace-nowrap">${h}</th>`
+              ).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${roads.map(r => {
+              const cfg = STATUS_CFG[r.schedule_status] || STATUS_CFG.unknown;
+              const tc  = TYPE_COLOR[r.road_type] || '#00D4FF';
+              const rqiCol = r.rqi >= 85 ? '#10B981' : r.rqi >= 70 ? '#00D4FF' : r.rqi >= 55 ? '#F59E0B' : '#EF4444';
+              const rowBg  = r.schedule_status === 'overdue' ? 'background:rgba(239,68,68,0.03)' : '';
+              return `
+              <tr style="border-bottom:1px solid rgba(255,255,255,0.04);${rowBg}" class="hover:bg-white/[0.02] transition">
+                <td class="px-4 py-3">
+                  <a href="/road/${r.id}" class="text-white hover:text-[#00D4FF] transition font-medium">${r.road_name}</a>
+                  <div class="text-white/25 font-mono text-[10px]">${r.id}</div>
+                </td>
+                <td class="px-4 py-3">
+                  <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded"
+                        style="background:${tc}15;color:${tc}">${r.road_type}</span>
+                </td>
+                <td class="px-4 py-3 text-white/50 text-xs whitespace-nowrap">${r.city}</td>
+                <td class="px-4 py-3 font-bold text-sm whitespace-nowrap" style="color:${rqiCol}">${r.rqi}</td>
+                <td class="px-4 py-3 text-white/50 text-xs whitespace-nowrap">${r.last_relaying || '—'}</td>
+                <td class="px-4 py-3 text-white/40 text-xs whitespace-nowrap">${r.maintenance_cycle_months}mo</td>
+                <td class="px-4 py-3 font-semibold text-sm whitespace-nowrap" style="color:${cfg.color}">
+                  ${r.next_inspection_date || '—'}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                  <span class="text-[10px] font-bold font-mono px-2 py-0.5 rounded flex items-center gap-1 w-fit"
+                        style="background:${cfg.color}12;color:${cfg.color};border:1px solid ${cfg.color}25">
+                    <i class="fa-solid ${cfg.icon} text-[8px]"></i>${cfg.label}
+                  </span>
+                  <div class="text-white/25 text-[9px] mt-0.5">${r.days_label}</div>
+                </td>
+                <td class="px-4 py-3 text-white/40 text-xs whitespace-nowrap max-w-[140px] truncate">
+                  ${r.engineer_name || '—'}
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+</script>
+{% endblock %}

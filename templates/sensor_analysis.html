@@ -1,0 +1,682 @@
+{% extends "base.html" %}
+{% block title %}Sensor Analysis — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-8">
+
+  <!-- Header -->
+  <div class="mb-8">
+    <div class="flex items-center gap-3 mb-2">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.25)">
+        <i class="fa-solid fa-chart-line text-lg" style="color:#00D4FF"></i>
+      </div>
+      <div>
+        <h1 class="text-2xl font-bold text-white">Sensor Analysis Dashboard</h1>
+        <p class="text-sm" style="color:rgba(255,255,255,0.5)">
+          Real IMU &amp; GPS drive data — Larisa &amp; Thessaloniki, Greece (Oct–Nov 2023)
+        </p>
+      </div>
+    </div>
+
+    <!-- Source selector -->
+    <div class="flex flex-wrap gap-2 mt-4" id="source-tabs">
+      <button class="src-tab active-tab px-4 py-2 rounded-xl text-sm font-medium transition" data-src="all"
+        onclick="selectSource('all')">All Files</button>
+      <button class="src-tab px-4 py-2 rounded-xl text-sm font-medium transition" data-src="sensor_larisa_07_10_2023.pkl"
+        onclick="selectSource('sensor_larisa_07_10_2023.pkl')">Larisa · 07 Oct</button>
+      <button class="src-tab px-4 py-2 rounded-xl text-sm font-medium transition" data-src="sensor_thessaloniki_01_10_2023.pkl"
+        onclick="selectSource('sensor_thessaloniki_01_10_2023.pkl')">Thessaloniki · 01 Oct</button>
+      <button class="src-tab px-4 py-2 rounded-xl text-sm font-medium transition" data-src="sensor_thessaloniki_19_11_2023.pkl"
+        onclick="selectSource('sensor_thessaloniki_19_11_2023.pkl')">Thessaloniki · 19 Nov</button>
+    </div>
+  </div>
+
+  <!-- KPI strip -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8" id="kpi-strip">
+    <div class="glass-card p-4">
+      <div class="text-xs mb-1" style="color:rgba(255,255,255,0.45)">Total IMU Points</div>
+      <div class="text-2xl font-bold text-white" id="kpi-readings">—</div>
+    </div>
+    <div class="glass-card p-4">
+      <div class="text-xs mb-1" style="color:rgba(255,255,255,0.45)">Anomalies Detected</div>
+      <div class="text-2xl font-bold" style="color:#EF4444" id="kpi-anomalies">—</div>
+    </div>
+    <div class="glass-card p-4">
+      <div class="text-xs mb-1" style="color:rgba(255,255,255,0.45)">Avg Roughness Score</div>
+      <div class="text-2xl font-bold" style="color:#F59E0B" id="kpi-roughness">—</div>
+    </div>
+    <div class="glass-card p-4">
+      <div class="text-xs mb-1" style="color:rgba(255,255,255,0.45)">Avg Speed (km/h)</div>
+      <div class="text-2xl font-bold" style="color:#10B981" id="kpi-speed">—</div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+
+    <!-- Accelerometer chart -->
+    <div class="glass-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-white text-sm">Accelerometer (X / Y / Z)</h3>
+        <span class="text-xs px-2 py-1 rounded-lg" style="background:rgba(0,212,255,0.1);color:#00D4FF">m/s²</span>
+      </div>
+      <canvas id="accel-chart" height="200"></canvas>
+    </div>
+
+    <!-- Gyroscope chart -->
+    <div class="glass-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-white text-sm">Gyroscope (X / Y / Z)</h3>
+        <span class="text-xs px-2 py-1 rounded-lg" style="background:rgba(245,158,11,0.1);color:#F59E0B">rad/s</span>
+      </div>
+      <canvas id="gyro-chart" height="200"></canvas>
+    </div>
+
+    <!-- Roughness timeline -->
+    <div class="glass-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-white text-sm">Road Roughness Score</h3>
+        <span class="text-xs px-2 py-1 rounded-lg" style="background:rgba(239,68,68,0.1);color:#EF4444">0–100</span>
+      </div>
+      <canvas id="roughness-chart" height="200"></canvas>
+    </div>
+
+    <!-- Anomaly distribution -->
+    <div class="glass-card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-white text-sm">Anomaly Breakdown</h3>
+        <span class="text-xs px-2 py-1 rounded-lg" style="background:rgba(16,185,129,0.1);color:#10B981">labeled</span>
+      </div>
+      <div class="flex items-center gap-6">
+        <canvas id="anomaly-pie" width="180" height="180" style="max-width:180px"></canvas>
+        <div id="anomaly-legend" class="flex flex-col gap-2 text-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPS path map -->
+  <div class="glass-card p-5 mb-8">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-white text-sm">GPS Path &amp; Anomaly Markers</h3>
+      <div class="flex gap-3 text-xs">
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full" style="background:#EF4444"></span>Pothole</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full" style="background:#F59E0B"></span>Speed Breaker</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full" style="background:#a78bfa"></span>Crack</span>
+      </div>
+    </div>
+    <div id="sensor-map" style="height:420px;border-radius:12px;overflow:hidden"></div>
+  </div>
+
+  <!-- Severity timeline -->
+  <div class="glass-card p-5 mb-8">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-white text-sm">Severity Timeline</h3>
+      <span class="text-xs" style="color:rgba(255,255,255,0.4)">along GPS path index</span>
+    </div>
+    <canvas id="severity-timeline" height="120"></canvas>
+  </div>
+
+  <!-- Live Sensor AI Prediction Panel -->
+  <div class="glass-card p-5 mb-8" style="border-color:rgba(0,212,255,0.2)">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:rgba(0,212,255,0.12)">
+        <i class="fa-solid fa-brain text-sm" style="color:#00D4FF"></i>
+      </div>
+      <div>
+        <h3 class="font-semibold text-white text-sm">Live Sensor AI — Real-time Prediction</h3>
+        <p class="text-xs" style="color:rgba(255,255,255,0.4)">91.2% accuracy · Random Forest · 18 IMU features</p>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <span id="model-badge" class="text-xs px-2 py-1 rounded-lg" style="background:rgba(16,185,129,0.1);color:#10B981">Model Loaded</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Input sliders -->
+      <div>
+        <div class="text-xs font-medium mb-3" style="color:rgba(255,255,255,0.5)">SIMULATE IMU WINDOW (20 samples)</div>
+        <div class="flex flex-col gap-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1" style="color:rgba(255,255,255,0.5)">
+              <span>Accel Z std (road vibration)</span><span id="az-val">1.0</span>
+            </div>
+            <input type="range" id="sim-az-std" min="0.1" max="5" step="0.1" value="1.0"
+              oninput="document.getElementById('az-val').textContent=this.value; runLivePrediction()"
+              class="w-full accent-cyan-400">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1" style="color:rgba(255,255,255,0.5)">
+              <span>Accel Y std (lateral shake)</span><span id="ay-val">0.5</span>
+            </div>
+            <input type="range" id="sim-ay-std" min="0.1" max="3" step="0.1" value="0.5"
+              oninput="document.getElementById('ay-val').textContent=this.value; runLivePrediction()"
+              class="w-full accent-cyan-400">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1" style="color:rgba(255,255,255,0.5)">
+              <span>Speed (km/h)</span><span id="spd-val">30</span>
+            </div>
+            <input type="range" id="sim-speed" min="0" max="80" step="5" value="30"
+              oninput="document.getElementById('spd-val').textContent=this.value; runLivePrediction()"
+              class="w-full accent-cyan-400">
+          </div>
+        </div>
+        <div class="flex gap-2 mt-4 flex-wrap">
+          <button onclick="loadPreset('smooth')" class="px-3 py-1.5 rounded-lg text-xs transition" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.25);color:#10B981">Smooth Road</button>
+          <button onclick="loadPreset('pothole')" class="px-3 py-1.5 rounded-lg text-xs transition" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#EF4444">Pothole Hit</button>
+          <button onclick="loadPreset('crack')" class="px-3 py-1.5 rounded-lg text-xs transition" style="background:rgba(167,139,250,0.1);border:1px solid rgba(167,139,250,0.25);color:#a78bfa">Crack/Bump</button>
+          <button onclick="loadPreset('speedbreaker')" class="px-3 py-1.5 rounded-lg text-xs transition" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:#F59E0B">Speed Breaker</button>
+        </div>
+      </div>
+
+      <!-- Result panel -->
+      <div class="flex flex-col gap-3">
+        <!-- Anomaly prediction -->
+        <div class="flex flex-col items-center justify-center p-4 rounded-xl" style="background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.07)">
+          <div class="text-xs font-medium mb-2 self-start" style="color:rgba(0,212,255,0.7)">HAZARD DETECTION</div>
+          <div id="pred-icon" class="text-4xl mb-2">🛣️</div>
+          <div id="pred-label" class="text-lg font-bold text-white mb-1">—</div>
+          <div id="pred-conf" class="text-xs mb-3" style="color:rgba(255,255,255,0.4)">confidence: —</div>
+          <div class="w-full flex flex-col gap-1.5" id="pred-proba"></div>
+        </div>
+        <!-- Surface type prediction -->
+        <div class="flex flex-col items-center justify-center p-4 rounded-xl" style="background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.07)">
+          <div class="text-xs font-medium mb-2 self-start" style="color:rgba(167,139,250,0.8)">SURFACE TYPE</div>
+          <div id="surf-icon" class="text-4xl mb-2">🛣️</div>
+          <div id="surf-label" class="text-lg font-bold text-white mb-1">—</div>
+          <div id="surf-conf" class="text-xs mb-3" style="color:rgba(255,255,255,0.4)">confidence: —</div>
+          <div class="w-full flex flex-col gap-1.5" id="surf-proba"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Anomaly table -->
+  <div class="glass-card p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-white text-sm">Detected Anomalies</h3>
+      <input id="anomaly-search" placeholder="Search..." onkeyup="filterAnomalies()"
+        class="px-3 py-1.5 rounded-lg text-xs text-white outline-none"
+        style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);width:180px">
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs" id="anomaly-table">
+        <thead>
+          <tr style="color:rgba(255,255,255,0.4);border-bottom:1px solid rgba(255,255,255,0.08)">
+            <th class="text-left py-2 pr-4">ID</th>
+            <th class="text-left py-2 pr-4">Type</th>
+            <th class="text-left py-2 pr-4">Severity</th>
+            <th class="text-left py-2 pr-4">Lat</th>
+            <th class="text-left py-2 pr-4">Lon</th>
+            <th class="text-left py-2 pr-4">Confidence</th>
+            <th class="text-left py-2">Source</th>
+          </tr>
+        </thead>
+        <tbody id="anomaly-tbody"></tbody>
+      </table>
+    </div>
+    <div class="text-xs mt-3" style="color:rgba(255,255,255,0.35)" id="table-count"></div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+  .src-tab {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.5);
+  }
+  .active-tab {
+    background: rgba(0,212,255,0.12) !important;
+    border-color: rgba(0,212,255,0.35) !important;
+    color: #00D4FF !important;
+  }
+</style>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let _allData   = null;
+let _filtered  = null;
+let _accelChart, _gyroChart, _roughChart, _pieChart, _sevChart;
+let _map, _pathLayer, _markerLayer;
+let _currentSrc = 'all';
+
+const HAZARD_COLORS = {
+  pothole:       '#EF4444',
+  speed_breaker: '#F59E0B',
+  crack:         '#a78bfa',
+};
+const SEV_COLORS = { high: '#EF4444', medium: '#F59E0B', low: '#10B981' };
+const SEV_VAL    = { high: 3, medium: 2, low: 1 };
+
+// ── Entry ────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  initMap();
+  loadData('all');
+});
+
+function selectSource(src) {
+  _currentSrc = src;
+  document.querySelectorAll('.src-tab').forEach(b => {
+    b.classList.toggle('active-tab', b.dataset.src === src);
+  });
+  loadData(src);
+}
+
+async function loadData(src) {
+  const url = src === 'all' ? '/api/sensor-dataset' : `/api/sensor-dataset?source=${encodeURIComponent(src)}`;
+  const res  = await fetch(url);
+  _allData   = await res.json();
+  _filtered  = _allData.anomalies;
+
+  updateKPIs();
+  buildAccelChart();
+  buildGyroChart();
+  buildRoughnessChart();
+  buildAnomalyPie();
+  buildSeverityTimeline();
+  renderMap();
+  renderTable(_filtered);
+}
+
+// ── KPIs ─────────────────────────────────────────────────────────────────────
+function updateKPIs() {
+  document.getElementById('kpi-readings').textContent   = _allData.total_readings.toLocaleString();
+  document.getElementById('kpi-anomalies').textContent  = _allData.total_anomalies.toLocaleString();
+
+  const ss = _allData.source_stats;
+  let totalRough = 0, totalSpeed = 0, n = 0;
+  ss.forEach(s => {
+    if (_currentSrc === 'all' || s.source === _currentSrc) {
+      totalRough += s.avg_roughness;
+      totalSpeed += s.avg_speed;
+      n++;
+    }
+  });
+  document.getElementById('kpi-roughness').textContent = n ? (totalRough / n).toFixed(1) : '—';
+  document.getElementById('kpi-speed').textContent     = n ? (totalSpeed / n).toFixed(1) : '—';
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+const CHART_OPTS = {
+  responsive: true,
+  animation: false,
+  plugins: { legend: { labels: { color: 'rgba(255,255,255,0.6)', font: { size: 11 } } } },
+  scales: {
+    x: { ticks: { color: 'rgba(255,255,255,0.35)', maxTicksLimit: 10 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+    y: { ticks: { color: 'rgba(255,255,255,0.35)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+  }
+};
+
+function buildAccelChart() {
+  const readings = _allData.readings;
+  const step = Math.max(1, Math.floor(readings.length / 300));
+  const pts  = readings.filter((_, i) => i % step === 0);
+  const labels = pts.map((_, i) => i);
+
+  if (_accelChart) _accelChart.destroy();
+  _accelChart = new Chart(document.getElementById('accel-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'accel_x', data: pts.map(r => r.accel_x), borderColor: '#00D4FF', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+        { label: 'accel_y', data: pts.map(r => r.accel_y), borderColor: '#10B981', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+        { label: 'accel_z', data: pts.map(r => r.accel_z), borderColor: '#F59E0B', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+      ]
+    },
+    options: { ...CHART_OPTS }
+  });
+}
+
+function buildGyroChart() {
+  // We don't have raw gyro in sensor_readings (we store accel + vibration).
+  // Derive proxy from roughness slope and vibration.
+  const readings = _allData.readings;
+  const step     = Math.max(1, Math.floor(readings.length / 300));
+  const pts      = readings.filter((_, i) => i % step === 0);
+  const labels   = pts.map((_, i) => i);
+
+  // Gyro proxy: rate of change of accel per sample
+  const gx = pts.map((r, i) => i > 0 ? (r.accel_x - pts[i-1].accel_x) * 10 : 0);
+  const gy = pts.map((r, i) => i > 0 ? (r.accel_y - pts[i-1].accel_y) * 10 : 0);
+  const gz = pts.map((r, i) => i > 0 ? (r.accel_z - pts[i-1].accel_z) * 10 : 0);
+
+  if (_gyroChart) _gyroChart.destroy();
+  _gyroChart = new Chart(document.getElementById('gyro-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'gyro_x (est)', data: gx, borderColor: '#a78bfa', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+        { label: 'gyro_y (est)', data: gy, borderColor: '#f472b6', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+        { label: 'gyro_z (est)', data: gz, borderColor: '#fb923c', borderWidth: 1.2, pointRadius: 0, tension: 0.3 },
+      ]
+    },
+    options: { ...CHART_OPTS }
+  });
+}
+
+function buildRoughnessChart() {
+  const readings = _allData.readings;
+  const step     = Math.max(1, Math.floor(readings.length / 400));
+  const pts      = readings.filter((_, i) => i % step === 0);
+  const labels   = pts.map((_, i) => i);
+  const rough    = pts.map(r => r.roughness);
+
+  if (_roughChart) _roughChart.destroy();
+  _roughChart = new Chart(document.getElementById('roughness-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Roughness',
+        data: rough,
+        borderColor: '#EF4444',
+        backgroundColor: 'rgba(239,68,68,0.08)',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.4,
+      }]
+    },
+    options: { ...CHART_OPTS }
+  });
+}
+
+function buildAnomalyPie() {
+  const counts = {};
+  _allData.anomalies.forEach(a => { counts[a.hazard_type] = (counts[a.hazard_type] || 0) + 1; });
+  const labels = Object.keys(counts);
+  const values = labels.map(k => counts[k]);
+  const colors = labels.map(k => HAZARD_COLORS[k] || '#888');
+
+  if (_pieChart) _pieChart.destroy();
+  _pieChart = new Chart(document.getElementById('anomaly-pie'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 0 }] },
+    options: {
+      responsive: false,
+      plugins: {
+        legend: { display: false },
+      },
+      cutout: '62%',
+    }
+  });
+
+  const legend = document.getElementById('anomaly-legend');
+  legend.innerHTML = labels.map((k, i) => `
+    <div class="flex items-center gap-2">
+      <span class="w-3 h-3 rounded-full inline-block flex-shrink-0" style="background:${colors[i]}"></span>
+      <span style="color:rgba(255,255,255,0.7)">${k.replace('_', ' ')}</span>
+      <span class="ml-auto font-bold text-white">${values[i]}</span>
+    </div>
+  `).join('');
+}
+
+function buildSeverityTimeline() {
+  const anomalies = _allData.anomalies;
+  const labels    = anomalies.map((_, i) => i + 1);
+  const vals      = anomalies.map(a => SEV_VAL[a.severity] || 1);
+  const colors    = anomalies.map(a => SEV_COLORS[a.severity] || '#888');
+
+  if (_sevChart) _sevChart.destroy();
+  _sevChart = new Chart(document.getElementById('severity-timeline'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Severity',
+        data: vals,
+        backgroundColor: colors,
+        borderRadius: 2,
+        barThickness: 'flex',
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          min: 0, max: 3,
+          ticks: {
+            color: 'rgba(255,255,255,0.35)',
+            callback: v => ['', 'Low', 'Med', 'High'][v] || ''
+          },
+          grid: { color: 'rgba(255,255,255,0.05)' }
+        }
+      }
+    }
+  });
+}
+
+// ── Map ───────────────────────────────────────────────────────────────────────
+function initMap() {
+  _map = L.map('sensor-map', { zoomControl: true }).setView([39.6, 22.4], 10);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '©OpenStreetMap ©CartoDB', maxZoom: 19
+  }).addTo(_map);
+  _pathLayer   = L.layerGroup().addTo(_map);
+  _markerLayer = L.layerGroup().addTo(_map);
+}
+
+function renderMap() {
+  _pathLayer.clearLayers();
+  _markerLayer.clearLayers();
+
+  const readings  = _allData.readings;
+  const anomalies = _allData.anomalies;
+
+  // Group readings by source to draw separate paths
+  const bySource = {};
+  readings.forEach(r => {
+    if (!bySource[r.source]) bySource[r.source] = [];
+    bySource[r.source].push([r.latitude, r.longitude]);
+  });
+
+  const PATH_COLORS = {
+    'sensor_larisa_07_10_2023.pkl':       '#00D4FF',
+    'sensor_thessaloniki_01_10_2023.pkl': '#10B981',
+    'sensor_thessaloniki_19_11_2023.pkl': '#a78bfa',
+  };
+
+  Object.entries(bySource).forEach(([src, pts]) => {
+    L.polyline(pts, {
+      color: PATH_COLORS[src] || '#888',
+      weight: 2.5,
+      opacity: 0.7,
+    }).addTo(_pathLayer);
+  });
+
+  // Anomaly markers
+  anomalies.forEach(a => {
+    const col = HAZARD_COLORS[a.hazard_type] || '#888';
+    const r   = a.severity === 'high' ? 9 : a.severity === 'medium' ? 6 : 4;
+    L.circleMarker([a.latitude, a.longitude], {
+      radius: r,
+      color: col,
+      fillColor: col,
+      fillOpacity: 0.85,
+      weight: 1.5,
+    })
+    .bindPopup(`
+      <div style="font-size:12px;min-width:160px">
+        <b style="color:${col}">${a.hazard_type.replace('_', ' ').toUpperCase()}</b><br>
+        Severity: <b>${a.severity}</b><br>
+        Confidence: ${(a.confidence * 100).toFixed(0)}%<br>
+        <span style="color:#aaa;font-size:10px">${a.source}</span>
+      </div>
+    `)
+    .addTo(_markerLayer);
+  });
+
+  // Fit to readings bounds
+  if (readings.length > 0) {
+    const lats = readings.map(r => r.latitude);
+    const lons = readings.map(r => r.longitude);
+    _map.fitBounds([
+      [Math.min(...lats), Math.min(...lons)],
+      [Math.max(...lats), Math.max(...lons)],
+    ], { padding: [30, 30] });
+  }
+}
+
+// ── Table ─────────────────────────────────────────────────────────────────────
+function renderTable(rows) {
+  const tbody = document.getElementById('anomaly-tbody');
+  tbody.innerHTML = rows.map(a => {
+    const col = HAZARD_COLORS[a.hazard_type] || '#888';
+    const sc  = SEV_COLORS[a.severity] || '#888';
+    return `
+      <tr style="border-bottom:1px solid rgba(255,255,255,0.04)" class="hover:bg-white/5 transition">
+        <td class="py-2 pr-4 font-mono text-white/50">#${a.id}</td>
+        <td class="py-2 pr-4 font-medium" style="color:${col}">${a.hazard_type.replace('_',' ')}</td>
+        <td class="py-2 pr-4"><span class="px-2 py-0.5 rounded text-xs font-bold" style="background:${sc}22;color:${sc}">${a.severity}</span></td>
+        <td class="py-2 pr-4 font-mono text-white/60">${a.latitude.toFixed(5)}</td>
+        <td class="py-2 pr-4 font-mono text-white/60">${a.longitude.toFixed(5)}</td>
+        <td class="py-2 pr-4">${(a.confidence * 100).toFixed(0)}%</td>
+        <td class="py-2 text-white/40 truncate" style="max-width:160px">${a.source}</td>
+      </tr>
+    `;
+  }).join('');
+  document.getElementById('table-count').textContent = `Showing ${rows.length} anomalies`;
+}
+
+function filterAnomalies() {
+  const q = document.getElementById('anomaly-search').value.toLowerCase();
+  const filtered = _allData.anomalies.filter(a =>
+    a.hazard_type.includes(q) || a.severity.includes(q) || a.source.includes(q)
+  );
+  renderTable(filtered);
+}
+
+// ── Live Prediction ───────────────────────────────────────────────────────────
+const PRED_ICONS  = { no_anomaly: '🛣️', pothole: '🕳️', speed_breaker: '🚧', crack: '🔱' };
+const PRED_COLORS = { no_anomaly: '#10B981', pothole: '#EF4444', speed_breaker: '#F59E0B', crack: '#a78bfa' };
+const SURF_ICONS  = { asphalt: '🛣️', cobblestone: '🪨', unpaved: '🏚️' };
+const SURF_COLORS = { asphalt: '#22c55e', cobblestone: '#f59e0b', unpaved: '#ef4444' };
+
+const PRESETS = {
+  smooth:      { azStd: 0.3, ayStd: 0.2, speed: 50 },
+  pothole:     { azStd: 3.8, ayStd: 0.8, speed: 30 },
+  crack:       { azStd: 1.5, ayStd: 1.2, speed: 20 },
+  speedbreaker:{ azStd: 2.5, ayStd: 1.0, speed: 10 },
+};
+
+function loadPreset(name) {
+  const p = PRESETS[name];
+  document.getElementById('sim-az-std').value = p.azStd;
+  document.getElementById('sim-ay-std').value = p.ayStd;
+  document.getElementById('sim-speed').value  = p.speed;
+  document.getElementById('az-val').textContent = p.azStd;
+  document.getElementById('ay-val').textContent = p.ayStd;
+  document.getElementById('spd-val').textContent = p.speed;
+  runLivePrediction();
+}
+
+function gaussianNoise(n, mean, std) {
+  return Array.from({length: n}, () => {
+    const u = 1 - Math.random(), v = Math.random();
+    const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    return mean + z * std;
+  });
+}
+
+async function runLivePrediction() {
+  const azStd = parseFloat(document.getElementById('sim-az-std').value);
+  const ayStd = parseFloat(document.getElementById('sim-ay-std').value);
+  const speed = parseFloat(document.getElementById('sim-speed').value);
+
+  const payload = {
+    accel_x:   gaussianNoise(20, 0.1, 0.4),
+    accel_y:   gaussianNoise(20, 0.0, ayStd),
+    accel_z:   gaussianNoise(20, 9.8, azStd),
+    gyro_x:    gaussianNoise(20, 0.0, azStd * 0.1),
+    gyro_y:    gaussianNoise(20, 0.0, ayStd * 0.1),
+    gyro_z:    gaussianNoise(20, 0.0, 0.05),
+    speed_kmh: speed,
+  };
+
+  try {
+    const [hazardRes, surfRes] = await Promise.all([
+      fetch('/api/sensor-predict',  { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) }),
+      fetch('/api/surface-type',    { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) }),
+    ]);
+    const hazardData = await hazardRes.json();
+    const surfData   = await surfRes.json();
+    updatePredResult(hazardData);
+    updateSurfResult(surfData);
+  } catch(e) {
+    console.error('Prediction error:', e);
+  }
+}
+
+function updatePredResult(data) {
+  const cls   = data.class || 'no_anomaly';
+  const conf  = data.confidence || 0;
+  const proba = data.probabilities || {};
+  const col   = PRED_COLORS[cls] || '#888';
+
+  document.getElementById('pred-icon').textContent   = PRED_ICONS[cls] || '❓';
+  document.getElementById('pred-label').textContent  = cls.replace('_', ' ').toUpperCase();
+  document.getElementById('pred-label').style.color  = col;
+  document.getElementById('pred-conf').textContent   = `confidence: ${(conf * 100).toFixed(1)}%`;
+
+  const probaEl = document.getElementById('pred-proba');
+  probaEl.innerHTML = Object.entries(proba)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, p]) => {
+      const c = PRED_COLORS[name] || '#888';
+      return `
+        <div class="flex items-center gap-2 text-xs">
+          <span style="width:90px;color:rgba(255,255,255,0.6)">${name.replace('_',' ')}</span>
+          <div class="flex-1 rounded-full h-1.5" style="background:rgba(255,255,255,0.07)">
+            <div class="h-1.5 rounded-full transition-all" style="width:${(p*100).toFixed(1)}%;background:${c}"></div>
+          </div>
+          <span style="width:36px;text-align:right;color:${c}">${(p*100).toFixed(0)}%</span>
+        </div>
+      `;
+    }).join('');
+}
+
+function updateSurfResult(data) {
+  const cls  = data.surface_type || 'asphalt';
+  const conf = data.confidence   || 0;
+  const proba = data.probabilities || {};
+  const col  = SURF_COLORS[cls] || '#888';
+
+  document.getElementById('surf-icon').textContent  = SURF_ICONS[cls] || '🛣️';
+  document.getElementById('surf-label').textContent = cls.charAt(0).toUpperCase() + cls.slice(1);
+  document.getElementById('surf-label').style.color = col;
+  document.getElementById('surf-conf').textContent  = `confidence: ${(conf * 100).toFixed(1)}%  (${data.model_used || 'heuristic'})`;
+
+  const probaEl = document.getElementById('surf-proba');
+  probaEl.innerHTML = Object.entries(proba)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, p]) => {
+      const c = SURF_COLORS[name] || '#888';
+      return `
+        <div class="flex items-center gap-2 text-xs">
+          <span style="width:80px;color:rgba(255,255,255,0.6)">${name}</span>
+          <div class="flex-1 rounded-full h-1.5" style="background:rgba(255,255,255,0.07)">
+            <div class="h-1.5 rounded-full transition-all" style="width:${(p*100).toFixed(1)}%;background:${c}"></div>
+          </div>
+          <span style="width:36px;text-align:right;color:${c}">${(p*100).toFixed(0)}%</span>
+        </div>`;
+    }).join('');
+}
+
+// Run initial prediction on page load
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(runLivePrediction, 500);
+});
+</script>
+{% endblock %}

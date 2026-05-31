@@ -1,0 +1,307 @@
+﻿{% extends "base.html" %}
+{% block title %}Corruption Detection — RoadWatch AI{% endblock %}
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0"><div class="grid-overlay" style="opacity:0.35"></div><div class="blob blob-1" style="opacity:0.12;width:700px;height:700px;top:-150px;right:-150px"></div></div>
+  <div class="relative" style="z-index:1">
+  <div class="max-w-7xl mx-auto px-6 py-12">
+
+    <div class="text-center mb-12">
+      <div class="section-eyebrow">Transparency · Accountability</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-4">
+        Corruption <span class="gradient-text">Detection</span>
+      </h1>
+      <p class="text-white/50 text-lg max-w-2xl mx-auto">
+        AI-powered anomaly detection across repair costs, contractor win rates, and
+        work quality scores — plus the Smart Civic Reputation Index for every city.
+      </p>
+    </div>
+
+    <!-- Action bar -->
+    <div class="flex flex-wrap gap-3 justify-center mb-10">
+      <button onclick="runDetection()" id="detect-btn"
+        class="btn-primary px-6 py-2.5 text-sm flex items-center gap-2">
+        <i class="fa-solid fa-magnifying-glass-chart"></i> Run AI Detection Scan
+      </button>
+      <button onclick="loadFlags()" class="btn-glass px-6 py-2.5 text-sm flex items-center gap-2">
+        <i class="fa-solid fa-flag"></i> Refresh Flags
+      </button>
+    </div>
+
+    <!-- KPI row -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="kpi-card">
+        <div class="kpi-icon bg-red-500/10 text-red-400"><i class="fa-solid fa-circle-exclamation"></i></div>
+        <div class="kpi-value text-red-400" id="kpi-total-flags">—</div>
+        <div class="kpi-label">Total Flags</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-orange-500/10 text-orange-400"><i class="fa-solid fa-money-bill-wave"></i></div>
+        <div class="kpi-value text-orange-400" id="kpi-cost-flags">—</div>
+        <div class="kpi-label">Cost Anomalies</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-yellow-500/10 text-yellow-400"><i class="fa-solid fa-briefcase"></i></div>
+        <div class="kpi-value text-yellow-400" id="kpi-contract-flags">—</div>
+        <div class="kpi-label">Contractor Issues</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon bg-purple-500/10 text-purple-400"><i class="fa-solid fa-chart-line"></i></div>
+        <div class="kpi-value text-purple-400" id="kpi-cities-flagged">—</div>
+        <div class="kpi-label">Cities Flagged</div>
+      </div>
+    </div>
+
+    <!-- Charts row -->
+    <div class="grid lg:grid-cols-2 gap-6 mb-8">
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Flags by Type</h3>
+        <p class="text-white/40 text-xs mb-4">Distribution of detected anomaly categories</p>
+        <canvas id="flag-type-chart" height="240"></canvas>
+      </div>
+      <div class="glass-card p-6">
+        <h3 class="font-display font-semibold text-white mb-1">Civic Reputation Index by City</h3>
+        <p class="text-white/40 text-xs mb-4">Composite score: transparency + reporting + quality</p>
+        <canvas id="civic-chart" height="240"></canvas>
+      </div>
+    </div>
+
+    <!-- Corruption flags table -->
+    <div class="glass-card overflow-hidden mb-8">
+      <div class="p-6 border-b border-white/5 flex items-center justify-between">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-flag text-red-400"></i> Detected Corruption Flags
+        </h3>
+        <span id="flag-count-badge" class="text-xs text-white/40">Loading…</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">District</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">City</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Type</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Description</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Severity</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Detected</th>
+            </tr>
+          </thead>
+          <tbody id="flags-tbody">
+            <tr><td colspan="6" class="px-5 py-8 text-center text-white/30">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Civic Reputation Index table -->
+    <div class="glass-card overflow-hidden">
+      <div class="p-6 border-b border-white/5">
+        <h3 class="font-display font-semibold text-white flex items-center gap-2">
+          <i class="fa-solid fa-medal text-[#00D4FF]"></i> Smart Civic Reputation Index
+        </h3>
+        <p class="text-white/40 text-xs mt-1">
+          Ranks cities by citizen engagement, reporting quality, and infrastructure transparency.
+        </p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-white/[0.02] border-b border-white/5">
+            <tr>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Rank</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">City</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Repair Speed</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Res. Rate</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Budget Eff.</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Complaint Score</th>
+              <th class="text-right px-5 py-3 text-white/40 font-medium">Civic Score</th>
+              <th class="text-left px-5 py-3 text-white/40 font-medium">Rating</th>
+            </tr>
+          </thead>
+          <tbody id="civic-tbody">
+            <tr><td colspan="8" class="px-5 py-8 text-center text-white/30">
+              <div class="spinner mx-auto mb-2" style="width:24px;height:24px;border-width:2px"></div>
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let flagTypeChart = null, civicChart = null;
+
+  const FLAG_COLORS = {
+    cost_anomaly:       { bg: '#EF444420', border: '#EF4444', label: 'Cost Anomaly',       icon: 'fa-money-bill-wave',    cls: 'text-red-400' },
+    contractor_repeat:  { bg: '#F9731620', border: '#F97316', label: 'Repeat Contractor',  icon: 'fa-briefcase',          cls: 'text-orange-400' },
+    quality_mismatch:   { bg: '#F59E0B20', border: '#F59E0B', label: 'Quality Mismatch',   icon: 'fa-star-half-stroke',   cls: 'text-yellow-400' },
+    timeline_delay:     { bg: '#8B5CF620', border: '#8B5CF6', label: 'Timeline Delay',     icon: 'fa-clock',              cls: 'text-purple-400' },
+    budget_overspend:   { bg: '#EC489920', border: '#EC4899', label: 'Budget Overspend',   icon: 'fa-chart-line',         cls: 'text-pink-400' },
+  };
+
+  function severityBadge(s) {
+    if (s >= 0.75) return `<span class="severity-badge bg-red-500/20 text-red-400 border-red-500/30">HIGH</span>`;
+    if (s >= 0.45) return `<span class="severity-badge bg-yellow-500/20 text-yellow-400 border-yellow-500/30">MEDIUM</span>`;
+    return `<span class="severity-badge bg-green-500/20 text-green-400 border-green-500/30">LOW</span>`;
+  }
+
+  function civicRating(score) {
+    if (score >= 80) return `<span class="severity-badge bg-green-500/20 text-green-400 border-green-500/30">EXCELLENT</span>`;
+    if (score >= 60) return `<span class="severity-badge bg-blue-500/20 text-blue-400 border-blue-500/30">GOOD</span>`;
+    if (score >= 40) return `<span class="severity-badge bg-yellow-500/20 text-yellow-400 border-yellow-500/30">AVERAGE</span>`;
+    return `<span class="severity-badge bg-red-500/20 text-red-400 border-red-500/30">POOR</span>`;
+  }
+
+  async function loadFlags() {
+    let flags = [];
+    try {
+    const res  = await fetch('/api/corruption/flags');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    flags = Array.isArray(data) ? data : (data.flags || []);
+
+    // KPIs
+    const costF = flags.filter(f => f.flag_type === 'cost_anomaly' || f.flag_type === 'budget_overspend').length;
+    const contrF = flags.filter(f => f.flag_type === 'contractor_repeat' || f.flag_type === 'quality_mismatch').length;
+    const citiesSet = new Set(flags.map(f => f.city));
+    document.getElementById('kpi-total-flags').textContent  = flags.length;
+    document.getElementById('kpi-cost-flags').textContent   = costF;
+    document.getElementById('kpi-contract-flags').textContent = contrF;
+    document.getElementById('kpi-cities-flagged').textContent = citiesSet.size;
+    document.getElementById('flag-count-badge').textContent = `${flags.length} flag${flags.length !== 1 ? 's' : ''} found`;
+
+    // Flag type chart
+    const typeCounts = {};
+    flags.forEach(f => { typeCounts[f.flag_type] = (typeCounts[f.flag_type] || 0) + 1; });
+    const typeKeys   = Object.keys(typeCounts);
+    const typeLabels = typeKeys.map(k => FLAG_COLORS[k]?.label || k);
+    const typeBg     = typeKeys.map(k => FLAG_COLORS[k]?.border + '40' || '#ffffff40');
+    const typeBorder = typeKeys.map(k => FLAG_COLORS[k]?.border || '#ffffff');
+
+    if (flagTypeChart) flagTypeChart.destroy();
+    flagTypeChart = new Chart(document.getElementById('flag-type-chart'), {
+      type: 'doughnut',
+      data: {
+        labels: typeLabels,
+        datasets: [{ data: typeKeys.map(k => typeCounts[k]), backgroundColor: typeBg, borderColor: typeBorder, borderWidth: 1.5 }],
+      },
+      options: {
+        plugins: { legend: { position: 'right', labels: { color: 'rgba(255,255,255,0.5)', font: { size: 11 }, boxWidth: 12 } } },
+      },
+    });
+
+    // Table
+    const tbody = document.getElementById('flags-tbody');
+    tbody.innerHTML = flags.length ? flags.map(f => {
+      const fc = FLAG_COLORS[f.flag_type] || {};
+      const typeLabel = fc.label || f.flag_type;
+      const typeIcon  = fc.icon  || 'fa-flag';
+      const typeCls   = fc.cls   || 'text-white/60';
+      const dt = f.detected_at ? new Date(f.detected_at).toLocaleDateString('en-IN') : '—';
+      return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+        <td class="px-5 py-4 font-medium text-white">${f.district || '—'}</td>
+        <td class="px-5 py-4 text-white/50">${f.city || '—'}</td>
+        <td class="px-5 py-4"><span class="${typeCls} flex items-center gap-1.5"><i class="fa-solid ${typeIcon} text-xs"></i>${typeLabel}</span></td>
+        <td class="px-5 py-4 text-white/60 max-w-xs truncate" title="${f.description || ''}">${f.description || '—'}</td>
+        <td class="px-5 py-4 text-right">${severityBadge(f.severity || 0)}</td>
+        <td class="px-5 py-4 text-white/40 text-xs">${dt}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="6" class="px-5 py-6 text-center text-white/30">No flags detected — system is clean</td></tr>';
+    } catch {
+      document.getElementById('flags-tbody').innerHTML =
+        '<tr><td colspan="6" class="px-5 py-6 text-center text-red-400/60 text-sm">Could not load corruption flags.</td></tr>';
+    }
+  }
+
+  async function loadCivicScores() {
+    try {
+    const res  = await fetch('/api/civic-scores');
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    const scores = Array.isArray(data) ? data : (data.scores || []);
+
+    // Civic chart
+    const labels = scores.map(s => s.city);
+    const vals   = scores.map(s => Math.round(s.overall_score || s.civic_score || 0));
+    const colors = vals.map(v => v >= 80 ? '#10B981' : v >= 60 ? '#3B82F6' : v >= 40 ? '#F59E0B' : '#EF4444');
+
+    if (civicChart) civicChart.destroy();
+    civicChart = new Chart(document.getElementById('civic-chart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Civic Score',
+          data: vals,
+          backgroundColor: colors.map(c => c + '40'),
+          borderColor: colors,
+          borderWidth: 1, borderRadius: 6,
+        }],
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: 'rgba(255,255,255,0.4)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { min: 0, max: 100, ticks: { color: 'rgba(255,255,255,0.4)' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        },
+      },
+    });
+
+    // Civic table
+    const tbody = document.getElementById('civic-tbody');
+    tbody.innerHTML = scores.length ? scores.map((s, i) => {
+      const score = Math.round(s.overall_score || s.civic_score || 0);
+      const sc = score >= 80 ? 'text-green-400' : score >= 60 ? 'text-blue-400' : score >= 40 ? 'text-yellow-400' : 'text-red-400';
+      const resRate = Math.round(s.resolution_rate || 0);
+      const rankIcon = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+      return `<tr class="border-b border-white/5 hover:bg-white/[0.02] transition">
+        <td class="px-5 py-4 text-white/60 font-medium">${rankIcon}</td>
+        <td class="px-5 py-4 font-medium text-white">${s.city}</td>
+        <td class="px-5 py-4 text-right text-[#00D4FF]">${Math.round(s.repair_speed_score || 0)}</td>
+        <td class="px-5 py-4 text-right text-green-400">${resRate}%</td>
+        <td class="px-5 py-4 text-right text-blue-400">${Math.round(s.budget_score || 0)}</td>
+        <td class="px-5 py-4 text-right text-yellow-400">${Math.round(s.complaint_score || 0)}</td>
+        <td class="px-5 py-4 text-right font-bold ${sc}">${score}</td>
+        <td class="px-5 py-4">${civicRating(score)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="8" class="px-5 py-6 text-center text-white/30">No civic data available</td></tr>';
+    } catch {
+      document.getElementById('civic-tbody').innerHTML =
+        '<tr><td colspan="8" class="px-5 py-6 text-center text-red-400/60 text-sm">Could not load civic scores.</td></tr>';
+    }
+  }
+
+  async function runDetection() {
+    const btn = document.getElementById('detect-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Scanning…';
+    try {
+      const res  = await fetch('/api/corruption/detect', { method: 'POST' });
+      const data = await res.json();
+      const n    = data.total || (Array.isArray(data.flags) ? data.flags.length : 0);
+      btn.innerHTML = `<i class="fa-solid fa-check"></i> Found ${n} flag${n !== 1 ? 's' : ''}`;
+      await loadFlags();
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart"></i> Run AI Detection Scan';
+      }, 3000);
+    } catch {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart"></i> Run AI Detection Scan';
+    }
+  }
+
+  loadFlags();
+  loadCivicScores();
+</script>
+{% endblock %}

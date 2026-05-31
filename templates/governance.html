@@ -1,0 +1,483 @@
+{% extends "base.html" %}
+{% block title %}Governance Dashboard — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.35"></div>
+    <div class="blob blob-1" style="opacity:0.09;width:700px;height:700px;top:-150px;right:-200px"></div>
+  </div>
+  <div class="relative max-w-7xl mx-auto px-6 py-10" style="z-index:1">
+
+    <!-- Header -->
+    <div class="mb-10">
+      <div class="section-eyebrow">Accountability · Transparency · Performance</div>
+      <h1 class="font-display font-bold text-4xl sm:text-5xl mb-3">
+        Governance <span class="gradient-text">Dashboard</span>
+      </h1>
+      <p class="text-white/50 max-w-2xl">
+        Engineer workload, SLA compliance, contractor accountability, and repeat-failure detection — all in one view.
+      </p>
+    </div>
+
+    <!-- ── SUMMARY STATS ─────────────────────────────────────────────────────── -->
+    <div id="summary-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
+      <div class="glass-card p-5 text-center">
+        <div class="spinner mx-auto" style="width:20px;height:20px;border-width:2px"></div>
+      </div>
+      <div class="glass-card p-5 text-center"></div>
+      <div class="glass-card p-5 text-center"></div>
+      <div class="glass-card p-5 text-center"></div>
+    </div>
+
+    <!-- ── TABS ──────────────────────────────────────────────────────────────── -->
+    <div class="flex flex-wrap gap-2 mb-8" id="gov-tabs">
+      {% for tab_id, icon, label, color in [
+        ('tab-engineer','fa-user-tie','Engineer Dashboard','#00D4FF'),
+        ('tab-sla','fa-clock','SLA Tracker','#F59E0B'),
+        ('tab-contractor','fa-helmet-safety','Contractor Accountability','#A78BFA'),
+        ('tab-failures','fa-triangle-exclamation','Repeat Failures','#EF4444'),
+      ] %}
+      <button data-tab="{{ tab_id }}"
+              onclick="switchTab('{{ tab_id }}')"
+              class="gov-tab-btn px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
+              style="border:1px solid rgba(255,255,255,0.08);color:rgba(255,255,255,0.5)">
+        <i class="fa-solid fa-{{ icon }} mr-2" style="color:{{ color }}"></i>{{ label }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <!-- ── PANEL: ENGINEER DASHBOARD ────────────────────────────────────────── -->
+    <div id="tab-engineer" class="gov-panel">
+      <div id="engineer-panel">
+        <div class="glass-card p-10 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading engineers…
+        </div>
+      </div>
+    </div>
+
+    <!-- ── PANEL: SLA TRACKER ────────────────────────────────────────────────── -->
+    <div id="tab-sla" class="gov-panel hidden">
+      <div class="glass-card p-6 mb-5" style="border-color:rgba(245,158,11,0.2)">
+        <div class="flex flex-wrap items-center gap-4 mb-4">
+          <h2 class="font-display font-semibold text-white text-lg flex items-center gap-2">
+            <i class="fa-solid fa-clock text-amber-400"></i>SLA Tracker
+          </h2>
+          <div class="flex flex-wrap gap-2 ml-auto">
+            {% for st, col, label in [
+              ('on_time','#10B981','On Time'),
+              ('warning','#F59E0B','Warning (70–100%)'),
+              ('breached','#EF4444','Breached'),
+            ] %}
+            <span class="text-xs px-3 py-1 rounded-full font-mono font-bold border"
+                  style="color:{{ col }};border-color:{{ col }}33;background:{{ col }}0d">
+              {{ label }}
+            </span>
+            {% endfor %}
+          </div>
+        </div>
+        <p class="text-white/35 text-sm mb-1">
+          SLA thresholds: Emergency 24h · High 48h · Moderate 72h · Low 120h
+        </p>
+      </div>
+      <div id="sla-panel">
+        <div class="glass-card p-10 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading SLA data…
+        </div>
+      </div>
+    </div>
+
+    <!-- ── PANEL: CONTRACTOR ACCOUNTABILITY ─────────────────────────────────── -->
+    <div id="tab-contractor" class="gov-panel hidden">
+      <div class="glass-card p-6 mb-5" style="border-color:rgba(167,139,250,0.2)">
+        <h2 class="font-display font-semibold text-white text-lg flex items-center gap-2 mb-2">
+          <i class="fa-solid fa-helmet-safety text-purple-400"></i>Contractor Accountability
+        </h2>
+        <p class="text-white/35 text-sm">
+          Performance grade based on RQI delivered, budget variance, delay %, and repeat failures.
+          Grade: <strong class="text-green-400">A</strong>=Excellent
+                 <strong class="text-[#00D4FF]">B</strong>=Good
+                 <strong class="text-amber-400">C</strong>=Needs improvement
+                 <strong class="text-red-400">D</strong>=Poor
+        </p>
+      </div>
+      <div id="contractor-panel">
+        <div class="glass-card p-10 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Loading contractor data…
+        </div>
+      </div>
+    </div>
+
+    <!-- ── PANEL: REPEAT FAILURES ────────────────────────────────────────────── -->
+    <div id="tab-failures" class="gov-panel hidden">
+      <div class="glass-card p-6 mb-5" style="border-color:rgba(239,68,68,0.2)">
+        <h2 class="font-display font-semibold text-white text-lg flex items-center gap-2 mb-2">
+          <i class="fa-solid fa-triangle-exclamation text-red-400"></i>Repeat Failure Detector
+        </h2>
+        <p class="text-white/35 text-sm">
+          Roads repaired 3 or more times in the last 12 months — signals chronic failure,
+          substandard materials, or contractor non-compliance.
+        </p>
+      </div>
+      <div id="failures-panel">
+        <div class="glass-card p-10 text-center text-white/30 text-sm">
+          <div class="spinner mx-auto mb-3" style="width:28px;height:28px;border-width:3px"></div>Analysing failure patterns…
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+.gov-tab-btn.active {
+  background: rgba(0,212,255,0.08) !important;
+  border-color: rgba(0,212,255,0.3) !important;
+  color: #fff !important;
+}
+</style>
+<script>
+
+// ── Tab switching ──────────────────────────────────────────────────────────────
+function switchTab(id) {
+  document.querySelectorAll('.gov-panel').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.gov-tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.remove('hidden');
+  document.querySelector(`[data-tab="${id}"]`).classList.add('active');
+}
+switchTab('tab-engineer');
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+function rqiColor(v) {
+  return v >= 85 ? '#10B981' : v >= 70 ? '#00D4FF' : v >= 55 ? '#F59E0B' : '#EF4444';
+}
+function gradeColor(g) {
+  return g === 'A' ? '#10B981' : g === 'B' ? '#00D4FF' : g === 'C' ? '#F59E0B' : '#EF4444';
+}
+function slaColor(s) {
+  return s === 'on_time' ? '#10B981' : s === 'warning' ? '#F59E0B' : '#EF4444';
+}
+function slaLabel(s) {
+  return s === 'on_time' ? 'On Time' : s === 'warning' ? 'Warning' : 'Breached';
+}
+function riskColor(r) {
+  return r === 'critical' ? '#EF4444' : r === 'high' ? '#F59E0B' : '#A78BFA';
+}
+
+// ── Load Summary Stats ─────────────────────────────────────────────────────────
+fetch('/api/engineer-dashboard')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(data => {
+    const s = data.summary || {};
+    if (!s.pending && s.pending !== 0) throw new Error('bad response');
+    const cards = [
+      { label: 'Pending Reports',  value: s.pending,  icon: 'fa-hourglass-half', color: '#F59E0B' },
+      { label: 'Resolved',         value: s.resolved, icon: 'fa-circle-check',   color: '#10B981' },
+      { label: 'Engineers Active', value: s.assigned, icon: 'fa-user-tie',       color: '#00D4FF' },
+      { label: 'SLA Delayed',      value: s.delayed,  icon: 'fa-triangle-exclamation', color: '#EF4444' },
+    ];
+    document.getElementById('summary-stats').innerHTML = cards.map(c => `
+      <div class="glass-card p-5 text-center">
+        <div class="w-10 h-10 rounded-xl mx-auto mb-3 flex items-center justify-center"
+             style="background:${c.color}12;border:1px solid ${c.color}25">
+          <i class="fa-solid ${c.icon}" style="color:${c.color}"></i>
+        </div>
+        <div class="font-display font-bold text-2xl text-white">${c.value}</div>
+        <div class="text-white/40 text-xs mt-1">${c.label}</div>
+      </div>`).join('');
+
+    // Also render engineer panel
+    renderEngineers(data.engineers || []);
+  })
+  .catch(() => {
+    document.getElementById('summary-stats').innerHTML =
+      '<p class="col-span-4 text-red-400/60 text-sm text-center py-4">Could not load dashboard data.</p>';
+  });
+
+// ── Engineer Dashboard ─────────────────────────────────────────────────────────
+function renderEngineers(engineers) {
+  const el = document.getElementById('engineer-panel');
+  if (!engineers || !engineers.length) {
+    el.innerHTML = '<div class="glass-card p-10 text-center text-white/30 text-sm">No engineer data found. Roads table must have engineer_name populated.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    ${engineers.map(eng => {
+      const rqiCol = rqiColor(eng.avg_rqi);
+      const breachAlert = eng.sla_breaches > 0
+        ? `<div class="mt-3 px-3 py-2 rounded-lg text-xs flex items-center gap-2" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);color:#F87171">
+             <i class="fa-solid fa-triangle-exclamation"></i>${eng.sla_breaches} SLA breach${eng.sla_breaches > 1 ? 'es' : ''} in area
+           </div>` : '';
+      return `
+      <div class="glass-card p-5">
+        <div class="flex items-start gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+               style="background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.2)">
+            <i class="fa-solid fa-user-tie text-[#00D4FF] text-sm"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-white text-sm truncate">${eng.engineer_name}</div>
+            <div class="text-white/35 text-xs truncate">${eng.engineer_contact || '—'}</div>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <div class="font-bold text-sm" style="color:${rqiCol}">${eng.avg_rqi}</div>
+            <div class="text-white/30 text-[10px]">Avg RQI</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center mb-3">
+          <div class="bg-white/[0.03] rounded-lg py-2">
+            <div class="font-bold text-sm text-white">${eng.roads_assigned}</div>
+            <div class="text-white/30 text-[10px]">Roads</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg py-2">
+            <div class="font-bold text-sm text-amber-400">${eng.open_reports}</div>
+            <div class="text-white/30 text-[10px]">Open</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg py-2">
+            <div class="font-bold text-sm text-[#00D4FF]">₹${eng.budget_cr}Cr</div>
+            <div class="text-white/30 text-[10px]">Budget</div>
+          </div>
+        </div>
+        <div class="text-white/25 text-[10px] font-mono truncate">
+          <i class="fa-solid fa-location-dot mr-1"></i>${eng.cities_list.join(' · ')}
+        </div>
+        ${breachAlert}
+      </div>`;
+    }).join('')}
+    </div>`;
+}
+
+// ── SLA Tracker ───────────────────────────────────────────────────────────────
+fetch('/api/sla?limit=50')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(rows => {
+    const el = document.getElementById('sla-panel');
+    if (!rows.length) {
+      el.innerHTML = '<div class="glass-card p-10 text-center text-white/30 text-sm">No open reports — all SLAs met!</div>';
+      return;
+    }
+    const counts = { breached: 0, warning: 0, on_time: 0 };
+    rows.forEach(r => counts[r.sla_status]++);
+    const breached = rows.filter(r => r.sla_status === 'breached').length;
+    const warning  = rows.filter(r => r.sla_status === 'warning').length;
+    el.innerHTML = `
+      <!-- SLA Summary chips -->
+      <div class="flex flex-wrap gap-3 mb-5">
+        ${[['breached','#EF4444',breached],['warning','#F59E0B',warning],['on_time','#10B981',rows.length-breached-warning]].map(([s,c,n]) => `
+        <div class="glass-card px-4 py-3 flex items-center gap-3">
+          <div class="w-2.5 h-2.5 rounded-full" style="background:${c}"></div>
+          <div>
+            <div class="font-bold text-lg text-white">${n}</div>
+            <div class="text-white/35 text-xs capitalize">${s.replace('_',' ')}</div>
+          </div>
+        </div>`).join('')}
+      </div>
+      <!-- Table -->
+      <div class="glass-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr style="border-bottom:1px solid rgba(255,255,255,0.06)">
+                ${['ID','Hazard','Priority','City','Age','SLA','Status','Deadline'].map(h =>
+                  `<th class="text-left px-4 py-3 text-white/35 text-xs font-mono uppercase tracking-wider whitespace-nowrap">${h}</th>`
+                ).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => {
+                const sc = slaColor(r.sla_status);
+                const pctW = Math.min(100, r.sla_pct);
+                const priCol = r.priority === 'emergency' ? '#EF4444' : r.priority === 'high' ? '#F59E0B' : '#60A5FA';
+                return `
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.04)" class="hover:bg-white/[0.02] transition">
+                  <td class="px-4 py-3 font-mono text-white/40 text-xs">#${r.id}</td>
+                  <td class="px-4 py-3 text-white capitalize whitespace-nowrap">${r.hazard_type.replace('_',' ')}</td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded capitalize"
+                          style="background:${priCol}15;color:${priCol}">${r.priority}</span>
+                  </td>
+                  <td class="px-4 py-3 text-white/50 text-xs">${r.city || '—'}</td>
+                  <td class="px-4 py-3 text-white/60 text-xs whitespace-nowrap">${r.age_hrs}h</td>
+                  <td class="px-4 py-3 text-xs whitespace-nowrap">
+                    <div class="flex items-center gap-2">
+                      <div class="w-16 h-1.5 rounded-full" style="background:rgba(255,255,255,0.06)">
+                        <div class="h-full rounded-full" style="width:${pctW}%;background:${sc}"></div>
+                      </div>
+                      <span style="color:${sc}">${r.sla_pct}%</span>
+                    </div>
+                  </td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <span class="text-[10px] font-bold font-mono px-2 py-0.5 rounded"
+                          style="background:${sc}12;color:${sc};border:1px solid ${sc}25">
+                      ${slaLabel(r.sla_status)}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-xs whitespace-nowrap" style="color:${sc}">${r.deadline_label}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  })
+  .catch(() => {
+    document.getElementById('sla-panel').innerHTML =
+      '<p class="text-red-400/60 text-sm text-center py-6">Could not load SLA data.</p>';
+  });
+
+// ── Contractor Accountability ──────────────────────────────────────────────────
+fetch('/api/contractor-accountability')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(contractors => {
+    const el = document.getElementById('contractor-panel');
+    if (!contractors.length) {
+      el.innerHTML = '<div class="glass-card p-10 text-center text-white/30 text-sm">No contractor data available.</div>';
+      return;
+    }
+    el.innerHTML = `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    ${contractors.map(c => {
+      const gc = gradeColor(c.grade);
+      const rqiCol = rqiColor(c.avg_rqi);
+      const bvCol = c.budget_variance_pct > 10 ? '#EF4444' : c.budget_variance_pct > 0 ? '#F59E0B' : '#10B981';
+      const bvSign = c.budget_variance_pct > 0 ? '+' : '';
+      return `
+      <div class="glass-card p-5" style="border-color:${gc}20">
+        <!-- Header -->
+        <div class="flex items-start justify-between mb-4">
+          <div class="flex-1 min-w-0">
+            <h3 class="font-semibold text-white text-sm truncate">${c.contractor_name}</h3>
+            <div class="text-white/30 text-xs mt-0.5">${c.road_types || ''} roads · ${c.roads_count} assigned</div>
+          </div>
+          <div class="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ml-2 font-display font-bold text-2xl"
+               style="background:${gc}12;border:2px solid ${gc}35;color:${gc}">${c.grade}</div>
+        </div>
+        <!-- Metrics grid -->
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <div class="bg-white/[0.03] rounded-lg p-2.5">
+            <div class="text-white/30 text-[10px] font-mono uppercase mb-0.5">Avg RQI</div>
+            <div class="font-bold text-sm" style="color:${rqiCol}">${c.avg_rqi}</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2.5">
+            <div class="text-white/30 text-[10px] font-mono uppercase mb-0.5">Budget Var.</div>
+            <div class="font-bold text-sm" style="color:${bvCol}">${bvSign}${c.budget_variance_pct}%</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2.5">
+            <div class="text-white/30 text-[10px] font-mono uppercase mb-0.5">Delay %</div>
+            <div class="font-bold text-sm ${c.delay_pct > 20 ? 'text-red-400' : 'text-white/70'}">${c.delay_pct}%</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-lg p-2.5">
+            <div class="text-white/30 text-[10px] font-mono uppercase mb-0.5">Repeat Fails</div>
+            <div class="font-bold text-sm ${c.repeat_failures > 0 ? 'text-red-400' : 'text-green-400'}">${c.repeat_failures}</div>
+          </div>
+        </div>
+        <!-- Performance bar -->
+        <div class="mb-3">
+          <div class="flex justify-between text-[10px] text-white/35 mb-1">
+            <span>Performance score</span>
+            <span style="color:${gc}">${c.performance_score}/40</span>
+          </div>
+          <div class="h-1.5 rounded-full" style="background:rgba(255,255,255,0.05)">
+            <div class="h-full rounded-full" style="width:${Math.min(100, c.performance_score / 40 * 100)}%;background:${gc}"></div>
+          </div>
+        </div>
+        <!-- Budget row -->
+        <div class="text-white/25 text-[10px] font-mono">
+          ₹${c.total_sanctioned_cr}Cr sanctioned · ₹${c.total_spent_cr}Cr spent
+        </div>
+      </div>`;
+    }).join('')}
+    </div>`;
+  })
+  .catch(() => {
+    document.getElementById('contractor-panel').innerHTML =
+      '<p class="text-red-400/60 text-sm text-center py-6">Could not load contractor data.</p>';
+  });
+
+// ── Repeat Failures ────────────────────────────────────────────────────────────
+fetch('/api/repeat-failures')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(failures => {
+    const el = document.getElementById('failures-panel');
+    if (!failures.length) {
+      el.innerHTML = `
+        <div class="glass-card p-12 text-center">
+          <div class="text-4xl mb-3">✅</div>
+          <div class="font-display font-bold text-white text-lg mb-2">No Repeat Failures Detected</div>
+          <p class="text-white/40 text-sm">No road has been repaired 3+ times in the last 12 months. Quality standards are being maintained.</p>
+        </div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div class="mb-4 px-4 py-3 rounded-xl flex items-center gap-3"
+           style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.2)">
+        <i class="fa-solid fa-flag text-red-400"></i>
+        <span class="text-white/70 text-sm"><strong class="text-red-400">${failures.length} road${failures.length > 1 ? 's' : ''}</strong> flagged for chronic repair cycles</span>
+      </div>
+      <div class="space-y-4">
+      ${failures.map(f => {
+        const rc = riskColor(f.risk_level);
+        const rqiCol = rqiColor(f.rqi || 50);
+        return `
+        <div class="glass-card p-5" style="border-left:3px solid ${rc}">
+          <div class="flex flex-wrap items-start gap-3 mb-3">
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap mb-1">
+                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded"
+                      style="background:${rc}15;color:${rc};border:1px solid ${rc}25">
+                  ${f.risk_level.toUpperCase()} RISK
+                </span>
+                <span class="text-white/30 font-mono text-[10px]">${f.road_id}</span>
+              </div>
+              <h3 class="font-semibold text-white">${f.road_name}</h3>
+              <p class="text-white/40 text-xs"><i class="fa-solid fa-location-dot mr-1"></i>${f.city}, ${f.state}</p>
+            </div>
+            <div class="text-center flex-shrink-0">
+              <div class="w-14 h-14 rounded-xl flex flex-col items-center justify-center border"
+                   style="border-color:${rc}30;background:${rc}10">
+                <div class="font-display font-bold text-xl" style="color:${rc}">${f.repair_count}</div>
+                <div class="text-[9px] text-white/30">repairs</div>
+              </div>
+            </div>
+          </div>
+          <!-- Stats row -->
+          <div class="grid grid-cols-3 gap-2 mb-3 text-center">
+            <div class="bg-white/[0.03] rounded-lg py-2">
+              <div class="font-bold text-sm" style="color:${rqiCol}">${f.rqi || '—'}</div>
+              <div class="text-white/30 text-[10px]">RQI</div>
+            </div>
+            <div class="bg-white/[0.03] rounded-lg py-2">
+              <div class="font-bold text-sm text-white/70">${f.last_event || '—'}</div>
+              <div class="text-white/30 text-[10px]">Last Event</div>
+            </div>
+            <div class="bg-white/[0.03] rounded-lg py-2">
+              <div class="font-bold text-sm text-amber-400">₹${f.total_cost_lakh}L</div>
+              <div class="text-white/30 text-[10px]">Total Cost</div>
+            </div>
+          </div>
+          <!-- Flag reason -->
+          <div class="rounded-xl px-3 py-2 text-xs text-white/60" style="background:rgba(239,68,68,0.06)">
+            <i class="fa-solid fa-flag text-red-400 mr-1.5"></i>${f.flag_reason}
+          </div>
+          <!-- Footer -->
+          <div class="mt-3 flex items-center justify-between">
+            <span class="text-white/30 text-xs">
+              <i class="fa-solid fa-helmet-safety mr-1"></i>${f.contractor_name}
+            </span>
+            <a href="/road/${f.road_id}" class="text-[#00D4FF] text-xs hover:underline">
+              View road details <i class="fa-solid fa-arrow-right ml-1"></i>
+            </a>
+          </div>
+        </div>`;
+      }).join('')}
+      </div>`;
+  })
+  .catch(() => {
+    document.getElementById('failures-panel').innerHTML =
+      '<p class="text-red-400/60 text-sm text-center py-6">Could not load repeat failure data.</p>';
+  });
+
+</script>
+{% endblock %}

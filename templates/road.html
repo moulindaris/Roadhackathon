@@ -1,0 +1,596 @@
+{% extends "base.html" %}
+{% block title %}{{ road.road_name if road else road_id }} — RoadWatch AI{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:104px">
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.35"></div>
+    <div class="blob blob-1" style="opacity:0.08;width:800px;height:800px;top:-200px;right:-200px"></div>
+  </div>
+
+  <div class="relative max-w-5xl mx-auto px-6 py-10" style="z-index:1">
+
+    {% if not road %}
+    <!-- Road not found -->
+    <div class="glass-card p-12 text-center">
+      <div class="text-6xl mb-4">🛣️</div>
+      <h2 class="font-display font-bold text-2xl text-white mb-2">Road Not Found</h2>
+      <p class="text-white/40 mb-6">No record found for road ID <code class="text-[#00D4FF]">{{ road_id }}</code>.</p>
+      <a href="/roads" class="btn-primary px-6 py-2.5 rounded-xl font-semibold text-sm">
+        <i class="fa-solid fa-arrow-left mr-2"></i>Browse Roads
+      </a>
+    </div>
+
+    {% else %}
+
+    <!-- Breadcrumb -->
+    <div class="flex items-center gap-2 text-white/30 text-sm mb-6">
+      <a href="/roads" class="hover:text-white transition">Road Database</a>
+      <i class="fa-solid fa-chevron-right text-[10px]"></i>
+      <span class="text-white/60">{{ road.id }}</span>
+    </div>
+
+    <!-- ── HEADER CARD ──────────────────────────────────────────────────────── -->
+    {% set type_color = {'NH':'#00D4FF','SH':'#A78BFA','MDR':'#F59E0B','Urban':'#10B981','Village':'#F97316'} %}
+    {% set col = type_color.get(road.road_type, '#00D4FF') %}
+    {% set rqi_color = '#10B981' if road.rqi >= 85 else ('#00D4FF' if road.rqi >= 70 else ('#F59E0B' if road.rqi >= 55 else '#EF4444')) %}
+    {% set rqi_label = 'Excellent' if road.rqi >= 85 else ('Good' if road.rqi >= 70 else ('Fair' if road.rqi >= 55 else 'Poor')) %}
+
+    <div class="glass-card p-6 mb-6" style="border-color:{{ col }}20">
+      <div class="flex flex-wrap items-start gap-4 mb-4">
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-3 mb-2 flex-wrap">
+            <span class="px-3 py-1 rounded-lg text-xs font-mono font-bold"
+                  style="background:{{ col }}15;color:{{ col }};border:1px solid {{ col }}30">
+              {{ road.road_type }}
+            </span>
+            <span class="font-mono text-white/30 text-xs">{{ road.id }}</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold
+                         {% if road.status == 'active' %}text-green-400{% else %}text-red-400{% endif %}"
+                  style="background:{% if road.status == 'active' %}rgba(16,185,129,0.1){% else %}rgba(239,68,68,0.1){% endif %}">
+              ● {{ road.status | upper }}
+            </span>
+          </div>
+          <h1 class="font-display font-bold text-2xl sm:text-3xl text-white mb-1">{{ road.road_name }}</h1>
+          <p class="text-white/40 text-sm">
+            <i class="fa-solid fa-location-dot mr-1"></i>
+            {{ road.city }}{% if road.district and road.district != road.city %}, {{ road.district }}{% endif %} · {{ road.state }}, {{ road.country }}
+            · <span class="text-white/60 font-medium">{{ road.length_km | int }} km</span>
+          </p>
+        </div>
+        <!-- RQI circle -->
+        <div class="text-center flex-shrink-0">
+          <div class="w-20 h-20 rounded-2xl flex flex-col items-center justify-center border"
+               style="border-color:{{ rqi_color }}30;background:{{ rqi_color }}10">
+            <div class="font-display font-bold text-2xl" style="color:{{ rqi_color }}">{{ road.rqi | int }}</div>
+            <div class="text-[10px] font-mono text-white/40">RQI</div>
+          </div>
+          <div class="text-xs mt-1" style="color:{{ rqi_color }}">{{ rqi_label }}</div>
+        </div>
+      </div>
+
+      <!-- Quick actions -->
+      <div class="flex flex-wrap gap-2">
+        <a href="/report" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition"
+           style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:#F87171">
+          <i class="fa-solid fa-triangle-exclamation"></i>Report Hazard
+        </a>
+        <button onclick="openChat()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition"
+                style="background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.2);color:#00D4FF">
+          <i class="fa-solid fa-robot"></i>Ask AI Assistant
+        </button>
+        <button onclick="showRouting()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition"
+                style="background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.2);color:#A78BFA">
+          <i class="fa-solid fa-paper-plane"></i>File Complaint
+        </button>
+        <button onclick="openSMSPanel({road_type:'{{ road.road_type }}',road_name:'{{ road.road_name | replace("'","") }}',road_id:'{{ road.id }}',city:'{{ road.city }}'})"
+                class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition"
+                style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);color:#10B981">
+          <i class="fa-solid fa-comment-sms"></i>SMS Complaint
+        </button>
+      </div>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-6 mb-6">
+
+      <!-- ── METADATA CARD ──────────────────────────────────────────────────── -->
+      <div class="glass-card p-6">
+        <h2 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+          <i class="fa-solid fa-id-card text-[#00D4FF]"></i>Road Details
+        </h2>
+        <div class="space-y-3">
+          {# conf levels: HIGH=official source, MEDIUM=partial/secondary, ESTIMATED=calculated, USER REPORTED=citizen #}
+          {% macro conf_badge(level) %}
+            {% if level %}
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md flex-shrink-0 whitespace-nowrap
+              {% if level == 'HIGH' %}text-green-400 bg-green-400/10 border border-green-400/20
+              {% elif level == 'MEDIUM' %}text-amber-400 bg-amber-400/10 border border-amber-400/20
+              {% elif level == 'USER REPORTED' %}text-blue-400 bg-blue-400/10 border border-blue-400/20
+              {% else %}text-gray-400 bg-gray-400/10 border border-gray-400/15{% endif %}">
+              {% if level == 'HIGH' %}✓{% elif level == 'USER REPORTED' %}👤{% elif level == 'ESTIMATED' %}~{% else %}?{% endif %}
+              {{ level }}
+            </span>
+            {% endif %}
+          {% endmacro %}
+
+          {% macro row(icon, label, value, conf=None) %}
+          <div class="flex items-start gap-3 py-2.5" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+            <i class="fa-solid fa-{{ icon }} text-white/25 w-4 mt-0.5 text-sm flex-shrink-0"></i>
+            <div class="flex-1 min-w-0">
+              <div class="text-white/35 text-[11px] font-mono uppercase tracking-wider mb-0.5">{{ label }}</div>
+              <div class="text-white text-sm font-medium">{{ value if value else '—' }}</div>
+            </div>
+            {{ conf_badge(conf) }}
+          </div>
+          {% endmacro %}
+
+          {{ row('helmet-safety',     'Contractor',          road.contractor_name,      road.contractor_confidence) }}
+          {{ row('building-columns',  'Authority',           road.authority,            'HIGH') }}
+          {{ row('sitemap',           'Division / Office',   road.authority_division,   'HIGH') }}
+          {{ row('user-tie',          'Executive Engineer',  road.engineer_name,        'MEDIUM') }}
+          {{ row('phone',             'Contact / Helpline',  road.engineer_contact,     'MEDIUM') }}
+          {{ row('calendar-days',     'Last Relaying',       road.last_relaying,        road.relaying_confidence) }}
+          {{ row('rotate',            'Maintenance Cycle',   road.maintenance_cycle_months ~ ' months', 'HIGH') }}
+          {{ row('chart-simple',      'Road Quality Index',  road.rqi | int ~ ' / 100 (' ~ rqi_label ~ ')', road.rqi_confidence) }}
+          {{ row('road',              'Road Type',           road.road_type ~ ' — ' ~ {'NH':'National Highway','SH':'State Highway','MDR':'Major District Road','Urban':'Urban/Municipal Road','Village':'Village / Panchayat Road'}.get(road.road_type, road.road_type), 'HIGH') }}
+          {{ row('location-dot',      'Location',            road.city ~ ', ' ~ road.district ~ ', ' ~ road.state ~ ', ' ~ road.country, 'HIGH') }}
+          {{ row('ruler',             'Road Length',         road.length_km | int ~ ' km', 'HIGH') }}
+        </div>
+      </div>
+
+      <!-- ── BUDGET TRANSPARENCY CARD ───────────────────────────────────────── -->
+      <div class="glass-card p-6">
+        <h2 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+          <i class="fa-solid fa-indian-rupee-sign text-[#00D4FF]"></i>Budget Transparency
+          <span class="ml-auto text-[10px] font-mono font-bold px-2 py-0.5 rounded
+            {% if road.budget_confidence == 'HIGH' %}text-green-400 bg-green-400/10
+            {% elif road.budget_confidence == 'MEDIUM' %}text-amber-400 bg-amber-400/10
+            {% else %}text-gray-400 bg-gray-400/10{% endif %}">
+            ✓ {{ road.budget_confidence }}
+          </span>
+        </h2>
+
+        {% set san_cr = (road.budget_sanctioned / 1e7) | round(2) %}
+        {% set spt_cr = (road.budget_spent      / 1e7) | round(2) %}
+        {% set rem_cr = ((road.budget_sanctioned - road.budget_spent) / 1e7) | round(2) %}
+        {% set util   = ((road.budget_spent / road.budget_sanctioned * 100) | round(0) | int) if road.budget_sanctioned > 0 else 0 %}
+
+        <!-- Big numbers -->
+        <div class="grid grid-cols-3 gap-3 mb-5">
+          <div class="bg-white/[0.03] rounded-xl p-3 text-center border border-white/5">
+            <div class="font-display font-bold text-xl text-white">₹{{ san_cr }}Cr</div>
+            <div class="text-white/35 text-[11px]">Sanctioned</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 text-center border border-white/5">
+            <div class="font-display font-bold text-xl text-[#00D4FF]">₹{{ spt_cr }}Cr</div>
+            <div class="text-white/35 text-[11px]">Spent</div>
+          </div>
+          <div class="bg-white/[0.03] rounded-xl p-3 text-center border border-white/5">
+            <div class="font-display font-bold text-xl {% if rem_cr < 0 %}text-red-400{% else %}text-green-400{% endif %}">
+              ₹{{ rem_cr }}Cr
+            </div>
+            <div class="text-white/35 text-[11px]">Remaining</div>
+          </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="mb-4">
+          <div class="flex justify-between text-xs text-white/35 mb-1.5">
+            <span>Budget utilisation</span>
+            <span class="font-bold {% if util > 95 %}text-red-400{% elif util > 80 %}text-amber-400{% else %}text-green-400{% endif %}">
+              {{ util }}%
+            </span>
+          </div>
+          <div class="h-3 rounded-full overflow-hidden" style="background:rgba(255,255,255,0.06)">
+            <div class="h-full rounded-full transition-all duration-1000"
+                 style="width:{{ [util, 100] | min }}%;background:{% if util > 95 %}#EF4444{% elif util > 80 %}#F59E0B{% else %}linear-gradient(90deg,#00D4FF,#10B981){% endif %}">
+            </div>
+          </div>
+        </div>
+
+        <!-- Source traceability -->
+        <div class="rounded-xl p-4" style="background:rgba(0,212,255,0.04);border:1px solid rgba(0,212,255,0.1)">
+          <div class="flex items-center gap-2 mb-3">
+            <i class="fa-solid fa-file-lines text-[#00D4FF] text-xs"></i>
+            <span class="text-white/40 text-[11px] font-mono uppercase tracking-wider">Data Source &amp; Traceability</span>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-white/35 text-[10px] font-mono mb-0.5">SOURCE</div>
+                <div class="text-white text-sm font-medium">{{ road.budget_source }}</div>
+              </div>
+              {{ conf_badge(road.budget_confidence) }}
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-2" style="border-top:1px solid rgba(255,255,255,0.05)">
+              <div>
+                <div class="text-white/30 text-[10px] font-mono mb-0.5">FINANCIAL YEAR</div>
+                <div class="text-white/70 text-xs font-medium">{{ road.budget_year }}</div>
+              </div>
+              <div>
+                <div class="text-white/30 text-[10px] font-mono mb-0.5">LAST UPDATED</div>
+                <div class="text-white/70 text-xs font-medium">
+                  {{ road.budget_last_updated if road.budget_last_updated and road.budget_last_updated != 'Not updated' else 'Not recorded' }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end 2-col -->
+
+    <!-- ── COMPLAINT ROUTING ENGINE ───────────────────────────────────────────── -->
+    <div id="routing-panel" class="glass-card p-6 mb-6 hidden">
+      <h2 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+        <i class="fa-solid fa-paper-plane text-purple-400"></i>Complaint Routing Engine
+        <span class="text-white/30 text-sm font-normal ml-2">— auto-routed based on road type</span>
+      </h2>
+      <div id="routing-result">
+        <div class="spinner mx-auto" style="width:24px;height:24px;border-width:3px"></div>
+      </div>
+    </div>
+
+    <!-- ── AUDIT HISTORY TIMELINE ──────────────────────────────────────────────── -->
+    <div class="glass-card p-6 mb-6">
+      <h2 class="font-display font-semibold text-white mb-6 flex items-center gap-2">
+        <i class="fa-solid fa-timeline text-[#00D4FF]"></i>Road Audit History
+      </h2>
+
+      {% if history %}
+      <div class="relative pl-6">
+        <div class="absolute left-2 top-2 bottom-2 w-px" style="background:linear-gradient(to bottom,rgba(0,212,255,0.3),rgba(124,58,237,0.1))"></div>
+
+        {% set event_icons = {
+          'constructed': ('fa-hammer','#00D4FF'),
+          'relayed':     ('fa-road','#10B981'),
+          'patched':     ('fa-fill-drip','#F59E0B'),
+          'complaint':   ('fa-triangle-exclamation','#EF4444'),
+          'inspection':  ('fa-magnifying-glass','#A78BFA'),
+          'repair':      ('fa-screwdriver-wrench','#F97316'),
+        } %}
+
+        <div class="space-y-5">
+        {% for ev in history %}
+          {% set icon_info = event_icons.get(ev.event_type, ('fa-circle','#6B7280')) %}
+          <div class="relative flex gap-4">
+            <div class="absolute -left-[22px] w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0"
+                 style="background:{{ icon_info[1] }}20;border:1px solid {{ icon_info[1] }}60">
+              <i class="fa-solid fa-{{ icon_info[0] }} text-[8px]" style="color:{{ icon_info[1] }}"></i>
+            </div>
+            <div class="flex-1 bg-white/[0.025] rounded-xl p-4 border border-white/5">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded"
+                      style="background:{{ icon_info[1] }}15;color:{{ icon_info[1] }}">
+                  {{ ev.event_type | replace('_',' ') }}
+                </span>
+                <span class="text-white/30 text-xs">{{ ev.event_date or '—' }}</span>
+                {% if ev.cost_lakh and ev.cost_lakh > 0 %}
+                <span class="text-white/50 text-xs ml-auto">
+                  ₹{{ '%.0f' | format(ev.cost_lakh / 100000) }} Lakh
+                </span>
+                {% endif %}
+              </div>
+              <p class="text-white/80 text-sm">{{ ev.note }}</p>
+              <p class="text-white/25 text-xs mt-1">Source: {{ ev.source }}</p>
+            </div>
+          </div>
+        {% endfor %}
+        </div>
+      </div>
+
+      {% else %}
+      <p class="text-white/30 text-sm text-center py-8">No audit history recorded for this road.</p>
+      {% endif %}
+    </div>
+
+    <!-- ── RELATED COMPLAINTS ──────────────────────────────────────────────────── -->
+    <div class="glass-card p-6 mb-6">
+      <h2 class="font-display font-semibold text-white mb-5 flex items-center gap-2">
+        <i class="fa-solid fa-triangle-exclamation text-red-400"></i>Active Complaints
+        <span id="complaints-count" class="ml-auto text-white/30 text-sm font-normal"></span>
+      </h2>
+      <div id="complaints-list">
+        <div class="spinner mx-auto mb-2" style="width:22px;height:22px;border-width:2px"></div>
+      </div>
+    </div>
+
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── AI CHATBOT MODAL ──────────────────────────────────────────────────────── -->
+<div id="chat-modal"
+     class="fixed inset-0 z-[200] hidden items-end sm:items-center justify-center p-4"
+     style="background:rgba(0,0,0,0.7);backdrop-filter:blur(8px)">
+  <div class="w-full max-w-lg glass-card border border-[#00D4FF]/20 rounded-2xl overflow-hidden flex flex-col"
+       style="max-height:80vh">
+    <!-- Chat header -->
+    <div class="p-4 flex items-center gap-3" style="border-bottom:1px solid rgba(255,255,255,0.06)">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center"
+           style="background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(124,58,237,0.2));border:1px solid rgba(0,212,255,0.2)">
+        <i class="fa-solid fa-robot text-[#00D4FF] text-sm"></i>
+      </div>
+      <div>
+        <div class="font-semibold text-white text-sm">AI Road Assistant</div>
+        <div class="text-white/35 text-xs">Ask about budget, contractor, authority, history…</div>
+      </div>
+      <button onclick="closeChat()" class="ml-auto text-white/40 hover:text-white transition">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+    <!-- Messages -->
+    <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3" style="min-height:200px">
+      <div class="flex gap-2">
+        <div class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+             style="background:rgba(0,212,255,0.1)">
+          <i class="fa-solid fa-robot text-[#00D4FF] text-[10px]"></i>
+        </div>
+        <div class="rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-sm text-white max-w-[85%]"
+             style="background:rgba(255,255,255,0.06)">
+          Hi! I can answer questions about this road's contractor, budget, maintenance history, and how to file a complaint. What would you like to know?
+        </div>
+      </div>
+    </div>
+    <!-- Suggestions -->
+    <div class="px-4 pb-2 flex flex-wrap gap-2">
+      {% for q in ["Who maintains this road?","What is the budget?","Show repair history","Why is the budget high?","Draft a complaint for pothole near school"] %}
+      <button onclick="sendSuggestion('{{ q }}')"
+              class="text-xs px-3 py-1.5 rounded-full transition hover:bg-[#00D4FF]/10"
+              style="border:1px solid rgba(0,212,255,0.2);color:rgba(0,212,255,0.7)">{{ q }}</button>
+      {% endfor %}
+    </div>
+    <!-- Input -->
+    <div class="p-3 flex gap-2" style="border-top:1px solid rgba(255,255,255,0.06)">
+      <input id="chat-input" type="text" placeholder="Type your question…"
+             class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm placeholder-white/25 focus:outline-none focus:border-[#00D4FF]/40 transition"
+             onkeydown="if(event.key==='Enter') sendChat()" />
+      <button onclick="sendChat()"
+              class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition"
+              style="background:linear-gradient(135deg,#00D4FF,#7C3AED)">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ROAD_ID = {{ ('"' ~ road.id ~ '"') | safe if road else 'null' }};
+
+// ── Routing panel ──────────────────────────────────────────────────────────────
+function showRouting() {
+  const panel = document.getElementById('routing-panel');
+  panel.classList.remove('hidden');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  fetch('/api/route-complaint', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      road_type: '{{ road.road_type if road else "Urban" }}',
+      country:   window.RW_COUNTRY || 'India',
+    })
+  })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => {
+    document.getElementById('routing-result').innerHTML = `
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div class="rounded-xl p-4" style="background:rgba(124,58,237,0.06);border:1px solid rgba(124,58,237,0.2)">
+          <div class="text-white/35 text-[11px] font-mono uppercase tracking-wider mb-1">Routed To</div>
+          <div class="font-display font-bold text-white text-lg">${d.authority}</div>
+          <div class="text-white/50 text-sm mt-0.5">${d.division || ''}</div>
+        </div>
+        <div class="rounded-xl p-4" style="background:rgba(0,212,255,0.04);border:1px solid rgba(0,212,255,0.15)">
+          <div class="text-white/35 text-[11px] font-mono uppercase tracking-wider mb-1">Expected Response</div>
+          <div class="font-display font-bold text-[#00D4FF] text-2xl">${d.eta_label}</div>
+          <div class="text-white/40 text-xs mt-1">SLA target · ${d.road_type} road</div>
+        </div>
+        <div class="rounded-xl p-4" style="background:rgba(16,185,129,0.04);border:1px solid rgba(16,185,129,0.15)">
+          <div class="text-white/35 text-[11px] font-mono uppercase tracking-wider mb-1">Helpline</div>
+          <div class="font-bold text-green-400 text-lg">${d.helpline}</div>
+        </div>
+        <div class="rounded-xl p-4" style="background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.08)">
+          <div class="text-white/35 text-[11px] font-mono uppercase tracking-wider mb-1">Email</div>
+          <div class="text-white/70 text-sm break-all">${d.email}</div>
+        </div>
+      </div>
+      <a href="/report" class="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-xl font-semibold text-white transition"
+         style="background:linear-gradient(135deg,rgba(239,68,68,0.15),rgba(239,68,68,0.08));border:1px solid rgba(239,68,68,0.25);color:#F87171">
+        <i class="fa-solid fa-triangle-exclamation"></i>File Complaint for This Road
+      </a>`;
+  })
+  .catch(() => {
+    document.getElementById('routing-result').innerHTML =
+      '<p class="text-red-400/60 text-sm text-center py-4">Could not load routing info. Please try again.</p>';
+  });
+}
+
+// ── Related complaints ─────────────────────────────────────────────────────────
+fetch('/api/reports?city={{ road.city if road else "" }}')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(reports => {
+    const open = reports.filter(r => r.status !== 'resolved').slice(0, 5);
+    const el   = document.getElementById('complaints-list');
+    const cnt  = document.getElementById('complaints-count');
+    if (cnt) cnt.textContent = `${open.length} open`;
+    if (!el) return;
+    if (!open.length) {
+      el.innerHTML = '<p class="text-white/30 text-sm text-center py-6">No active complaints in this area.</p>';
+      return;
+    }
+    const sevColor = { high: '#EF4444', medium: '#F59E0B', low: '#10B981' };
+    el.innerHTML = open.map(r => `
+      <div class="flex items-center gap-3 py-3" style="border-bottom:1px solid rgba(255,255,255,0.04)">
+        <div class="w-2 h-2 rounded-full flex-shrink-0" style="background:${sevColor[r.severity] || '#6B7280'}"></div>
+        <div class="flex-1 min-w-0">
+          <div class="text-white text-sm font-medium capitalize">${r.hazard_type.replace('_',' ')}</div>
+          <div class="text-white/30 text-xs truncate">${r.address || r.city || 'Location not specified'}</div>
+        </div>
+        <div class="text-right flex-shrink-0">
+          <div class="text-xs font-mono px-2 py-0.5 rounded capitalize"
+               style="background:${sevColor[r.severity] || '#6B7280'}15;color:${sevColor[r.severity] || '#9CA3AF'}">
+            ${r.severity}
+          </div>
+          <div class="text-white/25 text-[10px] mt-0.5">${r.status}</div>
+        </div>
+      </div>`).join('');
+  })
+  .catch(() => {
+    const el = document.getElementById('complaints-list');
+    if (el) el.innerHTML = '<p class="text-white/25 text-sm text-center py-6">Could not load complaints.</p>';
+  });
+
+// ── Chat ────────────────────────────────────────────────────────────────────────
+function openChat() {
+  const m = document.getElementById('chat-modal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+  document.getElementById('chat-input').focus();
+}
+function closeChat() {
+  const m = document.getElementById('chat-modal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+document.getElementById('chat-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeChat();
+});
+
+function mdToHtml(text) {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/\n\n/g, '<br><br>')
+    .replace(/\n•/g, '<br>•');
+}
+
+function appendMsg(text, role) {
+  const msgs = document.getElementById('chat-messages');
+  const isBot = role === 'bot';
+  const div = document.createElement('div');
+  div.className = 'flex gap-2' + (isBot ? '' : ' justify-end');
+  div.innerHTML = isBot
+    ? `<div class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+            style="background:rgba(0,212,255,0.1)">
+         <i class="fa-solid fa-robot text-[#00D4FF] text-[10px]"></i></div>
+       <div class="rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-sm text-white max-w-[85%] leading-relaxed"
+            style="background:rgba(255,255,255,0.06)">${mdToHtml(text)}</div>`
+    : `<div class="rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-sm text-white max-w-[85%]"
+            style="background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(124,58,237,0.15));border:1px solid rgba(0,212,255,0.15)">${text}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendDraftCard(draft) {
+  const msgs = document.getElementById('chat-messages');
+  const sevColor = { high: '#EF4444', medium: '#F59E0B', low: '#10B981' };
+  const col = sevColor[draft.severity] || '#F59E0B';
+  const priColor = draft.priority === 'high' ? '#EF4444' : '#F59E0B';
+  const div = document.createElement('div');
+  div.className = 'flex gap-2';
+  div.innerHTML = `
+    <div class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+         style="background:rgba(0,212,255,0.1)">
+      <i class="fa-solid fa-robot text-[#00D4FF] text-[10px]"></i></div>
+    <div class="flex-1 max-w-[85%] rounded-2xl rounded-tl-sm overflow-hidden"
+         style="border:1px solid rgba(239,68,68,0.25);background:rgba(239,68,68,0.04)">
+      <!-- Draft header -->
+      <div class="px-4 py-3 flex items-center gap-2" style="border-bottom:1px solid rgba(255,255,255,0.06);background:rgba(239,68,68,0.07)">
+        <i class="fa-solid fa-file-pen text-red-400 text-xs"></i>
+        <span class="text-white font-semibold text-sm">Complaint Draft Generated</span>
+        <span class="ml-auto text-[10px] font-mono font-bold px-2 py-0.5 rounded"
+              style="background:${priColor}18;color:${priColor};border:1px solid ${priColor}30">
+          ${draft.priority.toUpperCase()} PRIORITY
+        </span>
+      </div>
+      <!-- Draft fields -->
+      <div class="px-4 py-3 space-y-2">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <div class="text-white/35 text-[10px] font-mono uppercase mb-0.5">Hazard Type</div>
+            <div class="text-white text-sm font-medium capitalize">${draft.hazard_label || draft.hazard_type.replace('_',' ')}</div>
+          </div>
+          <div>
+            <div class="text-white/35 text-[10px] font-mono uppercase mb-0.5">Severity</div>
+            <div class="text-sm font-bold capitalize" style="color:${col}">${draft.severity}</div>
+          </div>
+        </div>
+        ${draft.location_hint ? `
+        <div>
+          <div class="text-white/35 text-[10px] font-mono uppercase mb-0.5">Location</div>
+          <div class="text-white/80 text-xs">${draft.location_hint}</div>
+        </div>` : ''}
+        <div>
+          <div class="text-white/35 text-[10px] font-mono uppercase mb-0.5">Draft Description</div>
+          <div class="text-white/80 text-xs leading-relaxed rounded-lg px-3 py-2" style="background:rgba(255,255,255,0.04)">${draft.description}</div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <div class="text-white/30 text-[10px]">Route to: <span class="text-white/60">${draft.authority}</span></div>
+          ${draft.helpline ? `<span class="text-white/30 text-[10px]">· Helpline: <strong class="text-green-400">${draft.helpline}</strong></span>` : ''}
+        </div>
+      </div>
+      <!-- CTA -->
+      <div class="px-4 pb-4">
+        <a href="${draft.prefill_url}"
+           class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl text-sm font-semibold text-white transition"
+           style="background:linear-gradient(135deg,rgba(239,68,68,0.2),rgba(239,68,68,0.1));border:1px solid rgba(239,68,68,0.3);color:#F87171">
+          <i class="fa-solid fa-paper-plane"></i>Submit This Complaint
+        </a>
+      </div>
+    </div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function sendChat() {
+  const inp  = document.getElementById('chat-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  appendMsg(text, 'user');
+
+  const typing = document.createElement('div');
+  typing.className = 'flex gap-2';
+  typing.id = 'chat-typing';
+  typing.innerHTML = `<div class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+      style="background:rgba(0,212,255,0.1)"><i class="fa-solid fa-robot text-[#00D4FF] text-[10px]"></i></div>
+    <div class="rounded-2xl rounded-tl-sm px-4 py-3 text-white/40 text-sm" style="background:rgba(255,255,255,0.06)">
+      <span class="inline-flex gap-1">
+        <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:0ms"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:120ms"></span>
+        <span class="w-1.5 h-1.5 rounded-full bg-white/30 animate-bounce" style="animation-delay:240ms"></span>
+      </span>
+    </div>`;
+  document.getElementById('chat-messages').appendChild(typing);
+  document.getElementById('chat-messages').scrollTop = 9999;
+
+  fetch('/api/road-chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: text, road_id: ROAD_ID || '' })
+  })
+  .then(r => r.json())
+  .then(d => {
+    document.getElementById('chat-typing')?.remove();
+    if (d.draft) {
+      appendDraftCard(d.draft);
+    } else {
+      const answer = d.answer || d.error || 'Sorry, I couldn\'t process that.';
+      // Strip __DRAFT__: prefix if it leaked through
+      appendMsg(answer.startsWith('__DRAFT__:') ? 'I\'ve generated a complaint draft for you!' : answer, 'bot');
+    }
+  })
+  .catch(() => {
+    document.getElementById('chat-typing')?.remove();
+    appendMsg('Network error — please try again.', 'bot');
+  });
+}
+
+function sendSuggestion(q) {
+  document.getElementById('chat-input').value = q;
+  sendChat();
+}
+</script>
+{% endblock %}

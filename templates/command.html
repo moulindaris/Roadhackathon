@@ -1,0 +1,594 @@
+{% extends "base.html" %}
+{% block title %}National Command Center — RoadWatch AI{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  @keyframes scanPulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @keyframes tickerScroll { 0%{transform:translateX(100%)} 100%{transform:translateX(-100%)} }
+  @keyframes radarSpin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+  @keyframes blinkRed { 0%,100%{background:rgba(239,68,68,0.15)} 50%{background:rgba(239,68,68,0.35)} }
+
+  .cmd-card { background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.06);border-radius:16px;padding:20px; }
+  .cmd-header { font-size:10px;font-weight:700;letter-spacing:.12em;color:rgba(255,255,255,0.3);text-transform:uppercase;margin-bottom:14px; }
+  .state-pill { display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid rgba(255,255,255,0.08); }
+  .ticker-bar { background:rgba(239,68,68,0.08);border-top:1px solid rgba(239,68,68,0.2);border-bottom:1px solid rgba(239,68,68,0.2);padding:8px 0;overflow:hidden;white-space:nowrap; }
+  .ticker-inner { display:inline-block;animation:tickerScroll 28s linear infinite; }
+  .emergency-card { animation:blinkRed 2s ease-in-out infinite;border:1px solid rgba(239,68,68,0.3) !important; }
+
+  .india-map-node { position:absolute;width:10px;height:10px;border-radius:50%;cursor:pointer;transition:transform 0.2s; }
+  .india-map-node:hover { transform:scale(1.8); }
+  .india-map-node::after { content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid currentColor;opacity:0.3;animation:scanPulse 2s ease-in-out infinite; }
+
+  .radar-ring { position:absolute;border-radius:50%;border:1px solid rgba(0,212,255,0.15); }
+
+  .kpi-mini { text-align:center; }
+  .kpi-mini .val { font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.5rem;line-height:1; }
+  .kpi-mini .lbl { font-size:10px;color:rgba(255,255,255,0.35);margin-top:4px; }
+
+  .sla-bar { height:4px;border-radius:4px;background:rgba(255,255,255,0.06);overflow:hidden; }
+  .sla-fill { height:100%;border-radius:4px;transition:width 0.8s; }
+</style>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="relative min-h-screen" style="padding-top:100px;background:#04050C">
+  <!-- Grid overlay -->
+  <div class="fixed inset-0 pointer-events-none" style="z-index:0">
+    <div class="grid-overlay" style="opacity:0.2"></div>
+  </div>
+
+  <div class="relative" style="z-index:1">
+
+    <!-- ── EMERGENCY TICKER ───────────────────────────────────────────────── -->
+    <div class="ticker-bar" id="emergency-ticker">
+      <span class="ticker-inner text-xs font-mono" id="ticker-text">
+        <span style="color:#EF4444;font-weight:700">⚡ EMERGENCY TICKER</span>
+        &nbsp;·&nbsp; Loading live hazard data...
+      </span>
+    </div>
+
+    <div class="max-w-screen-2xl mx-auto px-6 py-6">
+
+      <!-- ── TOP BAR ─────────────────────────────────────────────────────── -->
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="flex items-center gap-3 mb-1">
+            <div class="w-2 h-2 rounded-full bg-red-500" style="box-shadow:0 0 8px #EF4444;animation:scanPulse 1s ease-in-out infinite"></div>
+            <span class="text-white/30 text-xs font-mono tracking-widest">NATIONAL COMMAND CENTER</span>
+          </div>
+          <h1 class="font-display font-bold text-3xl text-white">RoadWatch AI <span class="gradient-text">War Room</span></h1>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="cmd-card py-2 px-4 text-center">
+            <div class="text-[10px] text-white/30 mb-1">AUTO-REFRESH</div>
+            <button onclick="toggleAutoRefresh()" id="refresh-btn"
+                    class="text-green-400 text-xs font-bold flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" id="refresh-dot"></span>
+              <span id="refresh-label">ON · 30s</span>
+            </button>
+          </div>
+          <div class="cmd-card py-2 px-4 text-center">
+            <div class="text-[10px] text-white/30 mb-1">SYSTEM STATUS</div>
+            <div class="text-green-400 text-xs font-bold flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"></span>
+              ALL SYSTEMS OPERATIONAL
+            </div>
+          </div>
+          <div class="cmd-card py-2 px-4 text-center">
+            <div class="text-[10px] text-white/30 mb-1">LOCAL TIME</div>
+            <div class="text-white text-sm font-mono font-bold" id="cmd-clock">--:--:--</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── CRISIS ESCALATION PANEL ───────────────────────────────────── -->
+      <div class="cmd-card mb-5" style="border:1px solid rgba(239,68,68,0.2);background:rgba(239,68,68,0.03)">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+            <span class="text-red-400 text-xs font-mono font-bold tracking-widest">CRISIS PROTOCOLS</span>
+          </div>
+          <div class="flex flex-wrap gap-2 flex-1">
+            <button onclick="activateCrisis('flood')"
+                    class="crisis-proto-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.25);color:#93C5FD">
+              <i class="fa-solid fa-water"></i>Flood Emergency
+            </button>
+            <button onclick="activateCrisis('accident')"
+                    class="crisis-proto-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#F87171">
+              <i class="fa-solid fa-car-burst"></i>Mass Accident
+            </button>
+            <button onclick="activateCrisis('infrastructure')"
+                    class="crisis-proto-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:#FCD34D">
+              <i class="fa-solid fa-building-circle-xmark"></i>Infrastructure Failure
+            </button>
+            <button onclick="activateCrisis('monsoon')"
+                    class="crisis-proto-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    style="background:rgba(124,58,237,0.1);border:1px solid rgba(124,58,237,0.25);color:#C4B5FD">
+              <i class="fa-solid fa-cloud-showers-heavy"></i>Monsoon Alert
+            </button>
+            <button onclick="activateCrisis('vip')"
+                    class="crisis-proto-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.25);color:#6EE7B7">
+              <i class="fa-solid fa-shield-heart"></i>VIP Corridor
+            </button>
+          </div>
+          <div id="crisis-status-cmd" class="text-xs text-white/25 flex-shrink-0 font-mono">
+            No crisis active
+          </div>
+        </div>
+        <div id="crisis-detail-bar" class="hidden mt-3 pt-3 border-t border-red-500/15">
+          <div class="flex items-center justify-between">
+            <div id="crisis-detail-text" class="text-sm text-red-400 font-semibold"></div>
+            <button onclick="deactivateCrisis()"
+                    class="text-xs text-white/30 hover:text-white/60 transition px-2 py-1 rounded border border-white/10">
+              Deactivate
+            </button>
+          </div>
+          <div id="crisis-actions" class="mt-2 flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <!-- ── ROW 1: KPI Strip ────────────────────────────────────────────── -->
+      <div class="grid grid-cols-4 lg:grid-cols-8 gap-3 mb-5">
+        {% for label, val, color in [
+          ('Total Hazards',   stats.total_reports, '#00D4FF'),
+          ('Verified',        stats.verified,      '#10B981'),
+          ('High Severity',   stats.high_severity, '#EF4444'),
+          ('Resolved',        stats.resolved,      '#a78bfa'),
+          ('Pending',         stats.pending,       '#F59E0B'),
+          ('This Week',       stats.recent_7d,     '#60a5fa'),
+          ('Cities Active',   5,                   '#00E5A0'),
+          ('Blockchain Logs', stats.total_reports, '#FFB020'),
+        ] %}
+        <div class="cmd-card kpi-mini">
+          <div class="val" style="color:{{ color }}">{{ val }}</div>
+          <div class="lbl">{{ label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- ── MAIN 3-COLUMN GRID ─────────────────────────────────────────── -->
+      <div class="grid xl:grid-cols-3 gap-5">
+
+        <!-- COL 1: India Map + State Rankings -->
+        <div class="space-y-5">
+
+          <!-- Simulated India Map -->
+          <div class="cmd-card" style="min-height:320px">
+            <div class="cmd-header"><i class="fa-solid fa-map mr-2 text-[#00D4FF]"></i>Geospatial Intelligence — India</div>
+            <div class="relative" style="height:260px;background:radial-gradient(ellipse at 50% 50%,rgba(0,212,255,0.04),transparent 70%)">
+              <!-- Radar rings -->
+              <div class="radar-ring" style="width:80px;height:80px;top:50%;left:50%;transform:translate(-50%,-50%)"></div>
+              <div class="radar-ring" style="width:160px;height:160px;top:50%;left:50%;transform:translate(-50%,-50%);border-color:rgba(0,212,255,0.08)"></div>
+              <div class="radar-ring" style="width:240px;height:240px;top:50%;left:50%;transform:translate(-50%,-50%);border-color:rgba(0,212,255,0.05)"></div>
+
+              <!-- City nodes — approximate India map positions -->
+              {% for city, top, left, color, count in [
+                ('Delhi',     '18%', '38%', '#EF4444', stats.total_reports // 5),
+                ('Mumbai',    '52%', '22%', '#F97316', stats.total_reports // 5),
+                ('Bangalore', '72%', '35%', '#10B981', stats.total_reports // 5),
+                ('Chennai',   '78%', '42%', '#3B82F6', stats.total_reports // 5),
+                ('Hyderabad', '62%', '40%', '#a78bfa', stats.total_reports // 5),
+              ] %}
+              <div class="india-map-node" style="top:{{ top }};left:{{ left }};background:{{ color }};color:{{ color }};box-shadow:0 0 12px {{ color }}">
+              </div>
+              <div style="position:absolute;top:calc({{ top }} + 14px);left:{{ left }};font-size:9px;color:rgba(255,255,255,0.4);white-space:nowrap;transform:translateX(-40%)">
+                {{ city }}<br><span style="color:{{ color }}">{{ count }} reports</span>
+              </div>
+              {% endfor %}
+
+              <!-- Connection lines SVG -->
+              <svg class="absolute inset-0 w-full h-full" style="opacity:0.12">
+                <line x1="38%" y1="18%" x2="22%" y2="52%" stroke="#00D4FF" stroke-width="1" stroke-dasharray="4 3"/>
+                <line x1="22%" y1="52%" x2="35%" y2="72%" stroke="#00D4FF" stroke-width="1" stroke-dasharray="4 3"/>
+                <line x1="35%" y1="72%" x2="42%" y2="78%" stroke="#00D4FF" stroke-width="1" stroke-dasharray="4 3"/>
+                <line x1="42%" y1="78%" x2="40%" y2="62%" stroke="#00D4FF" stroke-width="1" stroke-dasharray="4 3"/>
+                <line x1="38%" y1="18%" x2="40%" y2="62%" stroke="#a78bfa" stroke-width="1" stroke-dasharray="3 4"/>
+              </svg>
+
+              <div class="absolute bottom-2 right-3 text-[10px] text-white/20 font-mono">INDIA · 5 CITIES ACTIVE</div>
+            </div>
+          </div>
+
+          <!-- State Rankings -->
+          <div class="cmd-card">
+            <div class="cmd-header"><i class="fa-solid fa-ranking-star mr-2 text-yellow-400"></i>City Rankings — Road Quality</div>
+            <div class="space-y-3" id="city-ranking-list">
+              <div class="text-white/30 text-xs text-center py-3">Loading rankings...</div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- COL 2: Priority Queue + Emergency Hazards -->
+        <div class="space-y-5">
+
+          <!-- Emergency Hazards -->
+          <div class="cmd-card emergency-card">
+            <div class="cmd-header" style="color:#EF4444"><i class="fa-solid fa-circle-radiation mr-2"></i>Emergency Queue — Immediate Action Required</div>
+            <div id="emergency-list" class="space-y-2">
+              <div class="text-white/30 text-xs text-center py-4">Scanning for emergencies...</div>
+            </div>
+          </div>
+
+          <!-- Priority Queue -->
+          <div class="cmd-card flex-1">
+            <div class="cmd-header"><i class="fa-solid fa-list-ol mr-2 text-[#00D4FF]"></i>AI Priority Queue — Open Hazards</div>
+            <div id="cmd-priority-list" class="space-y-2">
+              <div class="text-white/30 text-xs text-center py-4">Loading queue...</div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- COL 3: SLA + Monsoon + Blockchain + Carbon -->
+        <div class="space-y-5">
+
+          <!-- Monsoon Threat Index -->
+          <div class="cmd-card">
+            <div class="cmd-header"><i class="fa-solid fa-cloud-showers-heavy mr-2 text-blue-400"></i>Monsoon Threat Index</div>
+            <div id="monsoon-list" class="space-y-3">
+              <div class="text-white/30 text-xs text-center py-3">Analysing...</div>
+            </div>
+          </div>
+
+          <!-- SLA Tracker -->
+          <div class="cmd-card">
+            <div class="cmd-header"><i class="fa-solid fa-clock mr-2 text-orange-400"></i>Repair SLA Compliance</div>
+            <div id="sla-list" class="space-y-3">
+              <div class="text-white/30 text-xs text-center py-3">Loading SLA data...</div>
+            </div>
+          </div>
+
+          <!-- Live Blockchain Feed -->
+          <div class="cmd-card">
+            <div class="cmd-header"><i class="fa-solid fa-link mr-2 text-purple-400"></i>Live Blockchain Ledger</div>
+            <div id="cmd-blockchain" class="space-y-2 max-h-40 overflow-y-auto">
+              <div class="text-white/30 text-xs text-center py-3">Loading blocks...</div>
+            </div>
+          </div>
+
+          <!-- Carbon Impact Mini -->
+          <div class="cmd-card">
+            <div class="cmd-header"><i class="fa-solid fa-leaf mr-2 text-green-400"></i>CO&#8322; Impact — Resolved Hazards</div>
+            <div id="cmd-carbon" class="space-y-2">
+              <div class="text-white/30 text-xs text-center py-3">Calculating...</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Clock
+function updateClock() {
+  const el = document.getElementById('cmd-clock');
+  if (el) el.textContent = new Date().toLocaleTimeString('en-IN', { hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Auto-refresh ────────────────────────────────────────────────────────────
+let _autoRefresh = true;
+let _refreshTimer = null;
+let _refreshCountdown = 30;
+
+function startRefreshTimer() {
+  clearInterval(_refreshTimer);
+  _refreshCountdown = 30;
+  _refreshTimer = setInterval(() => {
+    _refreshCountdown--;
+    const lbl = document.getElementById('refresh-label');
+    if (lbl) lbl.textContent = _autoRefresh ? 'ON · ' + _refreshCountdown + 's' : 'OFF';
+    if (_refreshCountdown <= 0 && _autoRefresh) {
+      _refreshCountdown = 30;
+      refreshAllPanels();
+    }
+  }, 1000);
+}
+
+function toggleAutoRefresh() {
+  _autoRefresh = !_autoRefresh;
+  const dot = document.getElementById('refresh-dot');
+  const lbl = document.getElementById('refresh-label');
+  if (dot) { dot.style.background = _autoRefresh ? '#10B981' : '#6B7280'; dot.style.animation = _autoRefresh ? '' : 'none'; }
+  if (lbl) lbl.textContent = _autoRefresh ? 'ON · 30s' : 'OFF';
+  if (_autoRefresh) startRefreshTimer();
+  else clearInterval(_refreshTimer);
+}
+
+function refreshAllPanels() {
+  // Re-fetch all live data panels
+  fetch('/api/priority-queue').then(r=>r.json()).then(reloadPriorityQueue).catch(()=>{});
+  fetch('/api/blockchain?limit=8').then(r=>r.json()).then(reloadBlockchain).catch(()=>{});
+  fetch('/api/carbon-impact').then(r=>r.json()).then(reloadCarbon).catch(()=>{});
+}
+
+startRefreshTimer();
+
+// ── Crisis Protocol Escalation ──────────────────────────────────────────────
+const CRISIS_PROTOCOLS = {
+  flood: {
+    label: '🌊 Flood Emergency Activated',
+    actions: [
+      { icon:'fa-map', label:'Activate flood corridors', color:'#3B82F6' },
+      { icon:'fa-phone', label:'Alert NDMA', color:'#EF4444' },
+      { icon:'fa-route', label:'Divert NH routes', color:'#F59E0B' },
+    ],
+  },
+  accident: {
+    label: '🚨 Mass Accident Protocol',
+    actions: [
+      { icon:'fa-ambulance', label:'Emergency corridor open', color:'#EF4444' },
+      { icon:'fa-helicopter', label:'Request air support', color:'#F97316' },
+      { icon:'fa-shield', label:'Police notification sent', color:'#a78bfa' },
+    ],
+  },
+  infrastructure: {
+    label: '⚠️ Infrastructure Failure Alert',
+    actions: [
+      { icon:'fa-hard-hat', label:'PWD rapid response', color:'#F59E0B' },
+      { icon:'fa-ban', label:'Road closure enforced', color:'#EF4444' },
+      { icon:'fa-newspaper', label:'Public advisory issued', color:'#00D4FF' },
+    ],
+  },
+  monsoon: {
+    label: '⛈️ Monsoon Emergency Protocol',
+    actions: [
+      { icon:'fa-water', label:'Waterlogging watch active', color:'#3B82F6' },
+      { icon:'fa-cloud-bolt', label:'IMD alert subscribed', color:'#a78bfa' },
+      { icon:'fa-road', label:'High-risk roads flagged', color:'#F59E0B' },
+    ],
+  },
+  vip: {
+    label: '🛡️ VIP Corridor Protection',
+    actions: [
+      { icon:'fa-route', label:'Safest route computed', color:'#10B981' },
+      { icon:'fa-eye', label:'Live monitoring active', color:'#00D4FF' },
+      { icon:'fa-clock', label:'30-min repair SLA set', color:'#F59E0B' },
+    ],
+  },
+};
+
+let _activeCrisis = null;
+
+function activateCrisis(type) {
+  _activeCrisis = type;
+  const proto  = CRISIS_PROTOCOLS[type];
+  if (!proto) return;
+
+  const statusEl = document.getElementById('crisis-status-cmd');
+  const detailBar = document.getElementById('crisis-detail-bar');
+  const detailText = document.getElementById('crisis-detail-text');
+  const actionsEl  = document.getElementById('crisis-actions');
+
+  if (statusEl) statusEl.textContent = '⚡ ACTIVE';
+  if (detailBar) detailBar.classList.remove('hidden');
+  if (detailText) detailText.textContent = proto.label;
+  if (actionsEl) actionsEl.innerHTML = proto.actions.map(a =>
+    `<div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold"
+          style="background:${a.color}12;border:1px solid ${a.color}25;color:${a.color}">
+       <i class="fa-solid ${a.icon}"></i>${a.label}
+     </div>`
+  ).join('');
+
+  // Also trigger global crisis mode in base.html
+  if (typeof toggleCrisisMode === 'function' && !window.RWNetwork?.isCrisis?.()) {
+    toggleCrisisMode();
+  }
+}
+
+function deactivateCrisis() {
+  _activeCrisis = null;
+  const detailBar = document.getElementById('crisis-detail-bar');
+  const statusEl  = document.getElementById('crisis-status-cmd');
+  if (detailBar) detailBar.classList.add('hidden');
+  if (statusEl) statusEl.textContent = 'No crisis active';
+  if (window.RWNetwork?.isCrisis?.()) toggleCrisisMode();
+}
+
+// Reloader functions for auto-refresh
+function reloadPriorityQueue(data) {
+  const emergencies = data.filter(r => r.priority === 'emergency');
+  const eEl = document.getElementById('emergency-list');
+  if (eEl) eEl.innerHTML = emergencies.length ? emergencies.map(r => `
+    <div style="padding:8px 10px;border-radius:8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2)">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="color:#EF4444;font-weight:700;font-size:11px">⚡ ${r.hazard_type?.replace('_',' ').toUpperCase()}</span>
+        <span style="color:rgba(255,255,255,0.3);font-size:10px">#${r.id}</span>
+      </div>
+      <div style="color:rgba(255,255,255,0.5);font-size:10px;margin-top:2px">${r.address || r.city || '—'}</div>
+    </div>`) .join('') : '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center;padding:12px">✅ No emergency hazards</div>';
+}
+
+function reloadBlockchain(data) {
+  const el = document.getElementById('cmd-blockchain');
+  if (!el) return;
+  const records = data.records || [];
+  el.innerHTML = records.map(rec => {
+    const shortHash = rec.block_hash ? rec.block_hash.slice(0, 12) + '…' : '—';
+    const evColor = { report_submitted:'#00D4FF', community_verified:'#10B981', authority_forwarded:'#F59E0B', repair_completed:'#a78bfa' }[rec.event_type] || '#fff';
+    return `<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+      <i class="fa-solid fa-cube" style="color:${evColor};font-size:9px;flex-shrink:0"></i>
+      <span style="color:${evColor};font-size:10px;font-weight:600;flex-shrink:0">${rec.event_type?.replace('_',' ')}</span>
+      <span style="color:rgba(255,255,255,0.2);font-family:monospace;font-size:9px;margin-left:auto">${shortHash}</span>
+    </div>`;
+  }).join('') || '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center">No blocks yet</div>';
+}
+
+function reloadCarbon(data) {
+  const el = document.getElementById('cmd-carbon');
+  if (!el) return;
+  const cities = Object.entries(data.city_breakdown || {}).slice(0,4);
+  const maxCO2 = cities[0]?.[1] || 1;
+  el.innerHTML = cities.map(([c, co2]) => {
+    const pct = Math.min(100, Math.round(co2 / maxCO2 * 100));
+    return `<div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+        <span style="color:rgba(255,255,255,0.5);font-size:10px">${c}</span>
+        <span style="color:#10B981;font-size:10px;font-weight:600">${Math.round(co2)} kg CO₂</span>
+      </div>
+      <div class="sla-bar"><div class="sla-fill" style="width:${pct}%;background:#10B981"></div></div>
+    </div>`;
+  }).join('') || '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center">No data</div>';
+}
+
+// Priority Queue
+fetch('/api/priority-queue').then(r => r.json()).then(data => {
+  const el = document.getElementById('cmd-priority-list');
+  const emergencies = data.filter(r => r.priority === 'emergency');
+  const rest = data.filter(r => r.priority !== 'emergency').slice(0, 8);
+
+  // Emergency list
+  const eEl = document.getElementById('emergency-list');
+  eEl.innerHTML = emergencies.length ? emergencies.map(r => `
+    <div style="padding:8px 10px;border-radius:8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2)">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="color:#EF4444;font-weight:700;font-size:11px">⚡ ${r.hazard_type?.replace('_',' ').toUpperCase()}</span>
+        <span style="color:rgba(255,255,255,0.3);font-size:10px">#${r.id}</span>
+      </div>
+      <div style="color:rgba(255,255,255,0.5);font-size:10px;margin-top:2px">${r.address || r.city || '—'}</div>
+    </div>
+  `).join('') : '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center;padding:12px">✅ No emergency hazards right now</div>';
+
+  // Priority queue
+  const PCOL = { emergency:'#EF4444', high:'#F97316', moderate:'#F59E0B', low:'#10B981' };
+  el.innerHTML = rest.map(r => `
+    <div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+      <span style="color:${PCOL[r.priority]||'#F59E0B'};font-size:10px;font-weight:700;min-width:60px">${(r.priority||'').toUpperCase()}</span>
+      <span style="color:rgba(255,255,255,0.55);font-size:11px;flex:1;truncate">${r.hazard_type?.replace('_',' ')} · ${r.city||'—'}</span>
+      <span style="color:rgba(255,255,255,0.25);font-size:10px">${(r.confidence||0).toFixed ? (r.confidence*100).toFixed(0)+'%' : '—'}</span>
+    </div>
+  `).join('') || '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center;padding:12px">Queue empty</div>';
+
+  // Ticker
+  const tickerItems = data.slice(0, 6).map(r =>
+    `<span style="color:#EF4444;font-weight:700">[${(r.priority||'').toUpperCase()}]</span> ${r.hazard_type?.replace('_',' ')} at ${r.city||'?'} · ${r.address?.slice(0,40)||'—'}`
+  ).join('&nbsp;&nbsp;·&nbsp;&nbsp;');
+  const tickerEl = document.getElementById('ticker-text');
+  if (tickerEl && tickerItems) tickerEl.innerHTML = `<span style="color:#EF4444;font-weight:700">⚡ LIVE HAZARD FEED</span>&nbsp;·&nbsp;${tickerItems}`;
+}).catch(() => {});
+
+// City rankings from districts
+fetch('/api/districts').then(r => r.json()).then(data => {
+  const el = document.getElementById('city-ranking-list');
+  const byCity = {};
+  data.forEach(d => {
+    if (!byCity[d.city]) byCity[d.city] = { reports: 0, resolved: 0, rqi: 0, count: 0 };
+    byCity[d.city].reports  += d.total_reports || 0;
+    byCity[d.city].resolved += d.resolved_reports || 0;
+    byCity[d.city].rqi      += d.road_quality_index || 70;
+    byCity[d.city].count++;
+  });
+  const cities = Object.entries(byCity).map(([city, v]) => ({
+    city, avgRqi: Math.round(v.rqi / (v.count || 1)), reports: v.reports, resolved: v.resolved
+  })).sort((a, b) => b.avgRqi - a.avgRqi);
+
+  el.innerHTML = cities.slice(0, 5).map((c, i) => {
+    const rqiColor = c.avgRqi >= 70 ? '#10B981' : c.avgRqi >= 50 ? '#F59E0B' : '#EF4444';
+    const medal = ['🥇','🥈','🥉','4️⃣','5️⃣'][i];
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+      <span style="font-size:16px">${medal}</span>
+      <div style="flex:1">
+        <div style="color:rgba(255,255,255,0.8);font-size:12px;font-weight:600">${c.city}</div>
+        <div class="sla-bar" style="margin-top:4px">
+          <div class="sla-fill" style="width:${c.avgRqi}%;background:${rqiColor}"></div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="color:${rqiColor};font-weight:700;font-size:13px">${c.avgRqi}</div>
+        <div style="color:rgba(255,255,255,0.25);font-size:10px">RQI</div>
+      </div>
+    </div>`;
+  }).join('');
+}).catch(() => {});
+
+// Monsoon / Rain damage
+fetch('/api/rain-damage').then(r => r.json()).then(data => {
+  const el = document.getElementById('monsoon-list');
+  const districts = (data.districts || []).slice(0, 5);
+  el.innerHTML = districts.length ? districts.map(d => {
+    const risk = d.risk_score || 0;
+    const rColor = risk > 70 ? '#EF4444' : risk > 40 ? '#F59E0B' : '#10B981';
+    const rLabel = risk > 70 ? 'HIGH' : risk > 40 ? 'MODERATE' : 'LOW';
+    return `<div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+        <span style="color:rgba(255,255,255,0.55);font-size:11px">${d.district}, ${d.city}</span>
+        <span style="color:${rColor};font-weight:700;font-size:10px">${rLabel}</span>
+      </div>
+      <div class="sla-bar">
+        <div class="sla-fill" style="width:${risk}%;background:${rColor}"></div>
+      </div>
+    </div>`;
+  }).join('') : '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center">No data</div>';
+}).catch(() => {});
+
+// SLA compliance from districts
+fetch('/api/districts').then(r => r.json()).then(data => {
+  const el = document.getElementById('sla-list');
+  const rows = data.slice(0, 5).map(d => {
+    const resRate = d.total_reports ? Math.round(d.resolved_reports / d.total_reports * 100) : 0;
+    const avgDays = d.avg_resolution_days || 14;
+    const onTime = avgDays <= 7;
+    return { name: `${d.name}, ${d.city}`, resRate, avgDays, onTime };
+  });
+  el.innerHTML = rows.map(r => `
+    <div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+        <span style="color:rgba(255,255,255,0.5);font-size:10px">${r.name}</span>
+        <span style="color:${r.onTime?'#10B981':'#EF4444'};font-size:10px;font-weight:600">${r.avgDays}d avg · ${r.onTime?'ON TIME':'DELAYED'}</span>
+      </div>
+      <div class="sla-bar">
+        <div class="sla-fill" style="width:${r.resRate}%;background:${r.onTime?'#10B981':'#EF4444'}"></div>
+      </div>
+    </div>
+  `).join('');
+}).catch(() => {});
+
+// Blockchain feed
+fetch('/api/blockchain?limit=8').then(r => r.json()).then(data => {
+  const el = document.getElementById('cmd-blockchain');
+  const records = data.records || [];
+  el.innerHTML = records.map(rec => {
+    const shortHash = rec.block_hash ? rec.block_hash.slice(0, 12) + '…' : '—';
+    const evColor = { report_submitted:'#00D4FF', community_verified:'#10B981', authority_forwarded:'#F59E0B', repair_completed:'#a78bfa' }[rec.event_type] || '#fff';
+    return `<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+      <i class="fa-solid fa-cube" style="color:${evColor};font-size:9px;flex-shrink:0"></i>
+      <span style="color:${evColor};font-size:10px;font-weight:600;flex-shrink:0">${rec.event_type?.replace('_',' ')}</span>
+      <span style="color:rgba(255,255,255,0.2);font-family:monospace;font-size:9px;margin-left:auto">${shortHash}</span>
+    </div>`;
+  }).join('') || '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center">No blocks yet</div>';
+}).catch(() => {});
+
+// Carbon impact
+fetch('/api/carbon-impact').then(r => r.json()).then(data => {
+  const el = document.getElementById('cmd-carbon');
+  const cities = (data.cities || []).slice(0, 4);
+  el.innerHTML = cities.map(c => {
+    const co2 = Math.round(c.co2_kg || 0);
+    const pct = Math.min(100, Math.round(co2 / 300 * 100));
+    return `<div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+        <span style="color:rgba(255,255,255,0.5);font-size:10px">${c.city}</span>
+        <span style="color:#10B981;font-size:10px;font-weight:600">${co2} kg CO₂</span>
+      </div>
+      <div class="sla-bar">
+        <div class="sla-fill" style="width:${pct}%;background:#10B981"></div>
+      </div>
+    </div>`;
+  }).join('') || '<div style="color:rgba(255,255,255,0.25);font-size:11px;text-align:center">No data</div>';
+}).catch(() => {});
+</script>
+{% endblock %}
